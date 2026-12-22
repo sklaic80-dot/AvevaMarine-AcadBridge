@@ -16,7 +16,7 @@ setup form !!acadRoundTrip dialog dock left
     text .txtScale width 8 is STRING
     button .btnOpen   'Open in AutoCAD'      call '!this.openInAcad()'
     button .btnImport 'Import Back to AVEVA' call '!this.importBack()'
-    text .txtStatus width 40 height 3 is STRING noedit
+    text .txtStatus width 40 is STRING noedit
 exit
 
 define method .acadRoundTrip()
