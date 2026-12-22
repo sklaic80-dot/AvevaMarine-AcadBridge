@@ -96,14 +96,20 @@ define method .importBack()
         !this.txtStatus.val = 'MARDRAFTING: ' & !!error.text
         return
     endhandle
-    !items = !this.bridge.GetEditEntities(!this.txtScale.val)
+    !data = !this.bridge.GetEditEntities(!this.txtScale.val)
     handle any
         !this.txtStatus.val = 'AutoCAD: ' & !!error.text
         return
     endhandle
 
+    if (!data.length() eq 0) then
+        !this.txtStatus.val = 'No entities on layer AVEVA_EDIT'
+        return
+    endif
+    !items = !data.split(';')
     !n = 0
-    do !r values !items
+    do !row values !items
+        !r = !row.split('|')
         !t = !r[1]
         if (!t eq 'ERROR') then
             !this.txtStatus.val = !r[2]

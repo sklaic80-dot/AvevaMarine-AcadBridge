@@ -190,8 +190,19 @@ using Aveva.PDMS.PMLNet;
         }
 
         [PMLNetCallable]
-        public ArrayList GetEditEntities(string scaleText)
+        public string GetEditEntities(string scaleText)
         {
-            return AcadWorker.GetEditEntities(scaleText);
+            // rows separated by ';', fields by '|'
+            System.Text.StringBuilder sb = new System.Text.StringBuilder();
+            foreach (ArrayList row in AcadWorker.GetEditEntities(scaleText))
+            {
+                if (sb.Length > 0) sb.Append(';');
+                for (int i = 0; i < row.Count; i++)
+                {
+                    if (i > 0) sb.Append('|');
+                    sb.Append(row[i].ToString().Replace(";", ",").Replace("|", "/"));
+                }
+            }
+            return sb.ToString();
         }
     }
