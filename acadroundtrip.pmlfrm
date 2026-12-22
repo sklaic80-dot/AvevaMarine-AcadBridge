@@ -21,13 +21,13 @@ using namespace 'Aveva.Marine.Geometry'
     member .bridge is ACADBRIDGE
 
     path down
-    paragraph .note1 text 'Log in to AutoCAD first.'
-    paragraph .note2 text 'In AutoCAD run GRAPHICSCONFIG and toggle Hardware acceleration off.'
-    paragraph .note3 text 'Also turn off smooth line display.'
     text .txtScale 'Drawing scale  1 :' width 8 is STRING
     button .btnOpen   'Open in AutoCAD'      callback '!this.openInAcad()'
     button .btnImport 'Import Back to AVEVA' callback '!this.importBack()'
     text .txtStatus 'Status' width 40 is STRING
+    paragraph .note1 text 'Log in to AutoCAD first.'
+    paragraph .note2 text 'In AutoCAD run GRAPHICSCONFIG and toggle Hardware acceleration off.'
+    paragraph .note3 text 'Also turn off smooth line display.'
 exit
 
 define method .acadRoundTrip()
@@ -172,9 +172,9 @@ define method .drawRow(!d is MARDRAFTING, !r is ARRAY) is STRING
         !dx = !r[4].real() - !r[2].real()
         !dy = !r[5].real() - !r[3].real()
         !sumsq = (!dx * !dx) + (!dy * !dy)
-        !chord = !sumsq.sqrt()
+        !chord = sqrt(!sumsq)
         !quarter = !r[6].real() / 4
-        !tn = !quarter.tan()
+        !tn = tan(!quarter)
         !amp = 0 - ((!chord / 2) * !tn)
         !d.arcNew(object MARARCPLANAR(!p1, !p2, !amp))
     elseif (!t eq 'TEXT' and !sz ge 6) then
