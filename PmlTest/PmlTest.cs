@@ -1,5 +1,7 @@
 using Aveva.PDMS.PMLNet;
 
+[assembly: PMLNetCallable()]
+
     [PMLNetCallable()]
     public class Hello
     {

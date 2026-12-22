@@ -4,6 +4,8 @@ using System.Globalization;
 using System.Runtime.InteropServices;
 using Aveva.PDMS.PMLNet;
 
+[assembly: PMLNetCallable()]
+
     /// <summary>
     /// AutoCAD side of the round trip (late-bound COM, no interop DLLs). It never touches AVEVA:
     /// PML exports the DXF and draws the result with marAPI MARDRAFTING.
