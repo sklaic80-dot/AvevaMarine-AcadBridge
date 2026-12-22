@@ -114,10 +114,17 @@ define method .importBack()
         return
     endif
 
-    -- new subview; the unnamed overload avoids Mar_NameOccupied
-    !d.SubviewNew()
+    -- same as Python: handle = subview_new(...) then subpicture_current_set(handle)
+    -- the unnamed overload avoids Mar_NameOccupied
+    !sv = !d.SubviewNew()
     handle any
-        !this.txtStatus.val = 'Subview not created: ' & !!error.text
+        !this.txtStatus.val = 'SubviewNew: ' & !!error.text
+        return
+    endhandle
+    !d.SubpictureCurrentSet(!sv)
+    handle any
+        !this.txtStatus.val = 'SubpictureCurrentSet: ' & !!error.text
+        return
     endhandle
 
     !n = 0
@@ -137,6 +144,9 @@ define method .importBack()
             !n = !n + 1
         endif
     enddo
+    !d.SubpictureCurrentSet()
+    handle any
+    endhandle
     !d.dwgRepaint()
     !this.txtStatus.val = String(!n) & ' items drawn, ' & String(!skipped) & ' skipped'
 endmethod
