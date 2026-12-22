@@ -1,14 +1,14 @@
 -- AutoCAD round-trip form. Copy the x86 AvevaAcadBridge.dll into the module exe dir (%pdmsexe%).
 -- Drawing is done with marAPI MARDRAFTING (Marine Draft module).
 -- Signatures verified by reflection on OH12.1.SP5; [CHECK] marks remaining unknowns.
-import 'marapi'
+import 'marAPI'
   handle(1000,0)
   endhandle
 import 'AvevaAcadBridge'
   handle(1000,0)
   endhandle
-using namespace 'AVEVA.Marine.Drafting'
-using namespace 'AVEVA.Marine.Geometry'
+using namespace 'Aveva.Marine.Drafting'
+using namespace 'Aveva.Marine.Geometry'
 
 setup form !!acadRoundTrip dialog dock left
     title 'AutoCAD Round-Trip'
