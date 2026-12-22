@@ -1,7 +1,5 @@
 using Aveva.PDMS.PMLNet;
 
-namespace PmlTest
-{
     [PMLNetCallable()]
     public class Hello
     {
@@ -14,4 +12,3 @@ namespace PmlTest
         [PMLNetCallable()]
         public string Say() { return "hello from .NET"; }
     }
-}
