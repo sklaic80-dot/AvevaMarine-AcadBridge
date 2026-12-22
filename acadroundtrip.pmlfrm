@@ -7,6 +7,10 @@ import 'marAPI'
 handle any
 endhandle
 
+import 'AvevaAcadBridge'
+handle any
+endhandle
+
 setup form !!acadRoundTrip dialog docking left
 
 using namespace 'Aveva.Marine.Drafting'
@@ -14,7 +18,7 @@ using namespace 'Aveva.Marine.Geometry'
 
     title 'AutoCAD Round-Trip'
 
-    member .bridge is ANY
+    member .bridge is ACADBRIDGE
 
     path down
     text .txtScale 'Drawing scale  1 :' width 8 is STRING
@@ -54,9 +58,11 @@ define method .openInAcad()
     if (!this.prepare().not()) then
         return
     endif
-    !file = 'C:/Temp/aveva_export.dxf'              -- folder must exist
+    -- folder C:/Temp must exist
+    !file = 'C:/Temp/aveva_export.dxf'
     !d = object MARDRAFTING()
-    !d.dwgDxfExport(!file)                          -- [CHECK] export arguments
+    -- [CHECK] export arguments
+    !d.dwgDxfExport(!file)
     handle any
         !this.txtStatus.val = 'DXF export: ' & !!error.text
         return
@@ -109,7 +115,7 @@ define method .drawRow(!d is ANY, !r is ARRAY) is STRING
     elseif (!t eq 'ARC') then
         !p1 = object MARPOINTPLANAR(!r[2].real(), !r[3].real())
         !p2 = object MARPOINTPLANAR(!r[4].real(), !r[5].real())
-        -- [CHECK] amplitude unit: sent in degrees (CCW); try radians if the arc is wrong
+
         !d.arcNew(object MARARCPLANAR(!p1, !p2, !r[6].real()))
     elseif (!t eq 'TEXT') then
         !d.textHeightSet(!r[4].real())
