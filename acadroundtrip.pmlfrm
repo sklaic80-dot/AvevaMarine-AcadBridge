@@ -21,6 +21,9 @@ using namespace 'Aveva.Marine.Geometry'
     member .bridge is ACADBRIDGE
 
     path down
+    paragraph .note1 text 'Log in to AutoCAD first.'
+    paragraph .note2 text 'In AutoCAD run GRAPHICSCONFIG and toggle Hardware acceleration off.'
+    paragraph .note3 text 'Also turn off smooth line display.'
     text .txtScale 'Drawing scale  1 :' width 8 is STRING
     button .btnOpen   'Open in AutoCAD'      callback '!this.openInAcad()'
     button .btnImport 'Import Back to AVEVA' callback '!this.importBack()'
@@ -158,8 +161,11 @@ define method .drawRow(!d is MARDRAFTING, !r is ARRAY) is STRING
         -- [CHECK] sign: CCW arcs bulge to the right of p1 to p2. If arcs come out mirrored, change -1 to 1
         !dx = !r[4].real() - !r[2].real()
         !dy = !r[5].real() - !r[3].real()
-        !chord = ((!dx * !dx) + (!dy * !dy)).sqrt()
-        !amp = -1 * (!chord / 2) * ((!r[6].real() / 4).tan())
+        !sumsq = (!dx * !dx) + (!dy * !dy)
+        !chord = !sumsq.sqrt()
+        !quarter = !r[6].real() / 4
+        !tn = !quarter.tan()
+        !amp = 0 - ((!chord / 2) * !tn)
         !d.arcNew(object MARARCPLANAR(!p1, !p2, !amp))
     elseif (!t eq 'TEXT' and !sz ge 6) then
         !d.textHeightSet(!r[4].real())
