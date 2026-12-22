@@ -16,8 +16,8 @@
     <Reference Include="System" />
     <Reference Include="System.Core" />
     <Reference Include="Microsoft.CSharp" />
-    <Reference Include="Aveva.Pdms.Shared">
-      <HintPath>$(AvevaDir)\Aveva.Pdms.Shared.dll</HintPath>
+    <Reference Include="PMLNet">
+      <HintPath>$(AvevaDir)\PMLNet.dll</HintPath>
       <Private>False</Private>
     </Reference>
   </ItemGroup>
