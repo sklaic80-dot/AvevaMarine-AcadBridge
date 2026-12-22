@@ -111,8 +111,8 @@ define method .importBack()
         return
     endif
 
-    -- equivalent of kcs_draft.subview_new('name'): returned geometry goes into a new subview
-    !d.SubviewNew('AVEVA_EDIT')
+    -- new subview; the unnamed overload avoids Mar_NameOccupied
+    !d.SubviewNew()
     handle any
         !this.txtStatus.val = 'Subview not created: ' & !!error.text
     endhandle
@@ -128,7 +128,7 @@ define method .importBack()
             !t = !r[1]
             !err = !this.drawRow(!d, !r)
             if (!err.length() gt 0) then
-                !this.txtStatus.val = 'Failed on row ' & !i.string() & ' ' & !t & ': ' & !err
+                !this.txtStatus.val = 'Failed on row ' & !i.string() & ' [' & !row & ']: ' & !err
                 return
             endif
             !n = !n + 1
