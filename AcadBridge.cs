@@ -40,20 +40,10 @@ using Aveva.PDMS.PMLNet;
                 }
                 doc.SetVariable("LTSCALE", (double)doc.GetVariable("LTSCALE") * scale);
 
-                // Create/activate AVEVA_EDIT first (the current layer cannot be locked), then lock the rest
                 dynamic layers = doc.Layers;
                 dynamic edit = layers.Add(EditLayer);
                 edit.color = 1; // red
                 doc.ActiveLayer = edit;
-                int lc = layers.Count;
-                for (int i = 0; i < lc; i++)
-                {
-                    dynamic l = layers.Item(i);
-                    string name = l.Name;
-                    if (string.Equals(name, EditLayer, StringComparison.OrdinalIgnoreCase)) continue;
-                    try { l.Lock = true; } catch (COMException) { }
-                }
-                edit.Lock = false;
 
                 try { acad.ZoomExtents(); } catch (COMException) { }
                 return "OK";
