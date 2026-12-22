@@ -129,6 +129,8 @@ define method .importBack()
 
     !n = 0
     !skipped = 0
+    !dimFail = 0
+    !dimMsg = ''
     do !i from 1 to !total
         !row = !this.bridge.GetEditRow(!i.string())
         !r = !row.split('|')
@@ -137,7 +139,10 @@ define method .importBack()
         else
             !t = !r[1]
             !err = !this.drawRow(!d, !r)
-            if (!err.length() gt 0) then
+            if ((!err.length() gt 0) and (!t.substring(1, 3) eq 'DIM')) then
+                !dimFail = !dimFail + 1
+                !dimMsg = !err
+            elseif (!err.length() gt 0) then
                 !this.txtStatus.val = 'Failed on row ' & !i.string() & ' [' & !row & ']: ' & !err
                 return
             endif
@@ -149,6 +154,9 @@ define method .importBack()
     endhandle
     !d.dwgRepaint()
     !this.txtStatus.val = String(!n) & ' items drawn, ' & String(!skipped) & ' skipped'
+    if (!dimFail gt 0) then
+        !this.txtStatus.val = !this.txtStatus.val & ', ' & String(!dimFail) & ' dimensions failed: ' & !dimMsg
+    endif
 endmethod
 
 -- Draws one returned row; returns '' on success or the error text.
@@ -177,6 +185,23 @@ define method .drawRow(!d is MARDRAFTING, !r is ARRAY) is STRING
         !tn = tan(!quarter)
         !amp = 0 - ((!chord / 2) * !tn)
         !d.arcNew(object MARARCPLANAR(!p1, !p2, !amp))
+    elseif (!t eq 'DIMLIN' and !sz ge 9) then
+        -- [CHECK] DimLinearNew(polygon, Double, direction, position): the Double is unverified, 0 is used
+        !p1 = object MARPOINTPLANAR(!r[2].real(), !r[3].real())
+        !p2 = object MARPOINTPLANAR(!r[4].real(), !r[5].real())
+        !poly = object MARPOLYGONPLANAR(!p1)
+        !poly.AddPoint(!p2)
+        !pos = object MARPOINTPLANAR(!r[6].real(), !r[7].real())
+        !dir = object MARVECTORPLANAR(!r[8].real(), !r[9].real())
+        !d.DimLinearNew(!poly, 0.0, !dir, !pos)
+    elseif (!t eq 'DIMRAD' and !sz ge 6) then
+        !c = object MARPOINTPLANAR(!r[2].real(), !r[3].real())
+        !pos = object MARPOINTPLANAR(!r[5].real(), !r[6].real())
+        !d.DimRadiusNew(object MARCIRCLEPLANAR(!c, !r[4].real()), !pos)
+    elseif (!t eq 'DIMDIA' and !sz ge 6) then
+        !c = object MARPOINTPLANAR(!r[2].real(), !r[3].real())
+        !pos = object MARPOINTPLANAR(!r[5].real(), !r[6].real())
+        !d.DimDiameterNew(object MARCIRCLEPLANAR(!c, !r[4].real()), !pos)
     elseif (!t eq 'TEXT' and !sz ge 6) then
         !d.textHeightSet(!r[4].real())
         !d.textRotationSet(!r[5].real())
