@@ -14,11 +14,11 @@ setup form !!acadRoundTrip dialog dock left
     title 'AutoCAD Round-Trip'
     member .bridge is ACADBRIDGE
 
-    paragraph .lbl text 'Drawing scale  1 :'
-    text .txtScale width 8 is STRING
-    button .btnOpen   'Open in AutoCAD'      call '!this.openInAcad()'
-    button .btnImport 'Import Back to AVEVA' call '!this.importBack()'
-    text .txtStatus width 40 is STRING noedit
+    path down
+    text .txtScale 'Drawing scale  1 :' width 8 is STRING
+    button .btnOpen   'Open in AutoCAD'      callback '!this.openInAcad()'
+    button .btnImport 'Import Back to AVEVA' callback '!this.importBack()'
+    text .txtStatus 'Status' width 40 is STRING
 exit
 
 define method .acadRoundTrip()
