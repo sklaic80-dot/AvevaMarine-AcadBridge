@@ -148,8 +148,13 @@ define method .drawRow(!d is MARDRAFTING, !r is ARRAY) is STRING
     elseif (!t eq 'ARC' and !sz ge 6) then
         !p1 = object MARPOINTPLANAR(!r[2].real(), !r[3].real())
         !p2 = object MARPOINTPLANAR(!r[4].real(), !r[5].real())
-        -- [CHECK] amplitude unit: sent in degrees, CCW. Try radians if the arc is wrong
-        !d.arcNew(object MARARCPLANAR(!p1, !p2, !r[6].real()))
+        -- Marine amplitude = arc height (sagitta) above the chord: h = (chord / 2) * tan(sweep / 4)
+        -- [CHECK] sign: CCW arcs bulge to the right of p1 to p2. If arcs come out mirrored, change -1 to 1
+        !dx = !r[4].real() - !r[2].real()
+        !dy = !r[5].real() - !r[3].real()
+        !chord = ((!dx * !dx) + (!dy * !dy)).sqrt()
+        !amp = -1 * (!chord / 2) * ((!r[6].real() / 4).tan())
+        !d.arcNew(object MARARCPLANAR(!p1, !p2, !amp))
     elseif (!t eq 'TEXT' and !sz ge 6) then
         !d.textHeightSet(!r[4].real())
         !d.textRotationSet(!r[5].real())
