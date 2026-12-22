@@ -11,21 +11,13 @@ namespace AvevaAcadBridge
     /// PML exports the DXF and draws the result with marAPI MARDRAFTING.
     /// .NET 4.0 / C# 4, x86.
     /// </summary>
-    [PMLNetCallable]
-    public class AcadBridge
+    internal static class AcadWorker
     {
         const string EditLayer = "AVEVA_EDIT";
         static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
-        [PMLNetCallable]
-        public AcadBridge() { }
-
-        [PMLNetCallable]
-        public void Assign(AcadBridge that) { }
-
         /// <summary>Step 1: open the DXF, scale up, LTSCALE up, lock layers, AVEVA_EDIT current.</summary>
-        [PMLNetCallable]
-        public string OpenInAutoCad(string dxfPath, string scaleText)
+        public static string OpenInAutoCad(string dxfPath, string scaleText)
         {
             try
             {
@@ -75,8 +67,7 @@ namespace AvevaAcadBridge
         /// LINE x1 y1 x2 y2 | CIRCLE cx cy r | ARC x1 y1 x2 y2 sweepDeg (counter-clockwise) | TEXT x y height rot text
         /// The first row is "ERROR", message on failure.
         /// </summary>
-        [PMLNetCallable]
-        public ArrayList GetEditEntities(string scaleText)
+        public static ArrayList GetEditEntities(string scaleText)
         {
             ArrayList rows = new ArrayList();
             try
@@ -180,6 +171,28 @@ namespace AvevaAcadBridge
                 if (t == null) throw new InvalidOperationException("AutoCAD is not installed/registered");
                 return Activator.CreateInstance(t);
             }
+        }
+    }
+
+    [PMLNetCallable]
+    public class AcadBridge
+    {
+        [PMLNetCallable]
+        public AcadBridge() { }
+
+        [PMLNetCallable]
+        public void Assign(AcadBridge that) { }
+
+        [PMLNetCallable]
+        public string OpenInAutoCad(string dxfPath, string scaleText)
+        {
+            return AcadWorker.OpenInAutoCad(dxfPath, scaleText);
+        }
+
+        [PMLNetCallable]
+        public ArrayList GetEditEntities(string scaleText)
+        {
+            return AcadWorker.GetEditEntities(scaleText);
         }
     }
 }
