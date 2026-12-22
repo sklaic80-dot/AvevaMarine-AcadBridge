@@ -34,12 +34,6 @@ endmethod
 
 -- Loads the .NET libraries and creates the bridge once. Returns TRUE when ready.
 define method .prepare() is BOOLEAN
-    import 'marAPI'
-    handle any
-    endhandle
-    using namespace 'Aveva.Marine.Drafting'
-    using namespace 'Aveva.Marine.Geometry'
-
     import 'AvevaAcadBridge'
     handle any
     endhandle
@@ -58,10 +52,25 @@ define method .openInAcad()
     if (!this.prepare().not()) then
         return
     endif
+    import 'marAPI'
+    handle any
+    endhandle
+    using namespace 'AVEVA.Marine.Drafting'
+    !d = object MARDRAFTING()
+    handle any
+        !this.txtStatus.val = 'MARDRAFTING: ' & !!error.text
+        return
+    endhandle
+    if (!d.DwgCurrent().not()) then
+        !this.txtStatus.val = 'No drawing is open in Draft'
+        return
+    endif
     -- folder C:/Temp must exist
     !file = 'C:/Temp/aveva_export.dxf'
-    !d = object MARDRAFTING()
-    -- [CHECK] export arguments
+    !f = object FILE(!file)
+    if (!f.exists()) then
+        !f.deletefile()
+    endif
     !d.dwgDxfExport(!file)
     handle any
         !this.txtStatus.val = 'DXF export: ' & !!error.text
@@ -77,7 +86,16 @@ define method .importBack()
     if (!this.prepare().not()) then
         return
     endif
+    import 'marAPI'
+    handle any
+    endhandle
+    using namespace 'AVEVA.Marine.Drafting'
+    using namespace 'AVEVA.Marine.Geometry'
     !d = object MARDRAFTING()
+    handle any
+        !this.txtStatus.val = 'MARDRAFTING: ' & !!error.text
+        return
+    endhandle
     !items = !this.bridge.GetEditEntities(!this.txtScale.val)
     handle any
         !this.txtStatus.val = 'AutoCAD: ' & !!error.text
@@ -104,6 +122,8 @@ endmethod
 
 -- Draws one returned row; returns '' on success or the error text.
 define method .drawRow(!d is MARDRAFTING, !r is ARRAY) is STRING
+    using namespace 'AVEVA.Marine.Drafting'
+    using namespace 'AVEVA.Marine.Geometry'
     !t = !r[1]
     if (!t eq 'LINE') then
         !p1 = object MARPOINTPLANAR(!r[2].real(), !r[3].real())
