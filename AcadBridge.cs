@@ -210,7 +210,3 @@ using Aveva.PDMS.PMLNet;
             return rowCache[i - 1];
         }
     }
-            }
-            return sb.ToString();
-        }
-    }
