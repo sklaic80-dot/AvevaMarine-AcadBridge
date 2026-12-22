@@ -96,34 +96,40 @@ define method .importBack()
         !this.txtStatus.val = 'MARDRAFTING: ' & !!error.text
         return
     endhandle
-    !data = !this.bridge.GetEditEntities(!this.txtScale.val)
+    !cnt = !this.bridge.PrepareEntities(!this.txtScale.val)
     handle any
         !this.txtStatus.val = 'AutoCAD: ' & !!error.text
         return
     endhandle
-
-    if (!data.length() eq 0) then
+    if (!cnt.substring(1, 5) eq 'ERROR') then
+        !this.txtStatus.val = !cnt
+        return
+    endif
+    !total = !cnt.real()
+    if (!total eq 0) then
         !this.txtStatus.val = 'No entities on layer AVEVA_EDIT'
         return
     endif
-    !items = !data.split(';')
+
     !n = 0
-    do !row values !items
+    !skipped = 0
+    do !i from 1 to !total
+        !row = !this.bridge.GetEditRow(!i.string())
         !r = !row.split('|')
-        !t = !r[1]
-        if (!t eq 'ERROR') then
-            !this.txtStatus.val = !r[2]
-            return
+        if (!r.size() lt 4) then
+            !skipped = !skipped + 1
+        else
+            !t = !r[1]
+            !err = !this.drawRow(!d, !r)
+            if (!err.length() gt 0) then
+                !this.txtStatus.val = 'Failed on row ' & !i.string() & ' ' & !t & ': ' & !err
+                return
+            endif
+            !n = !n + 1
         endif
-        !err = !this.drawRow(!d, !r)
-        if (!err.length() gt 0) then
-            !this.txtStatus.val = 'Failed on ' & !t & ': ' & !err
-            return
-        endif
-        !n = !n + 1
     enddo
     !d.dwgRepaint()
-    !this.txtStatus.val = String(!n) & ' items drawn'
+    !this.txtStatus.val = String(!n) & ' items drawn, ' & String(!skipped) & ' skipped'
 endmethod
 
 -- Draws one returned row; returns '' on success or the error text.
@@ -131,19 +137,20 @@ define method .drawRow(!d is MARDRAFTING, !r is ARRAY) is STRING
     using namespace 'AVEVA.Marine.Drafting'
     using namespace 'AVEVA.Marine.Geometry'
     !t = !r[1]
-    if (!t eq 'LINE') then
+    !sz = !r.size()
+    if (!t eq 'LINE' and !sz ge 5) then
         !p1 = object MARPOINTPLANAR(!r[2].real(), !r[3].real())
         !p2 = object MARPOINTPLANAR(!r[4].real(), !r[5].real())
         !d.lineNew(object MARRLINEPLANAR(!p1, !p2))
-    elseif (!t eq 'CIRCLE') then
+    elseif (!t eq 'CIRCLE' and !sz ge 4) then
         !c = object MARPOINTPLANAR(!r[2].real(), !r[3].real())
         !d.circleNew(object MARCIRCLEPLANAR(!c, !r[4].real()))
-    elseif (!t eq 'ARC') then
+    elseif (!t eq 'ARC' and !sz ge 6) then
         !p1 = object MARPOINTPLANAR(!r[2].real(), !r[3].real())
         !p2 = object MARPOINTPLANAR(!r[4].real(), !r[5].real())
         -- [CHECK] amplitude unit: sent in degrees, CCW. Try radians if the arc is wrong
         !d.arcNew(object MARARCPLANAR(!p1, !p2, !r[6].real()))
-    elseif (!t eq 'TEXT') then
+    elseif (!t eq 'TEXT' and !sz ge 6) then
         !d.textHeightSet(!r[4].real())
         !d.textRotationSet(!r[5].real())
         !d.textNew(!r[6], object MARPOINTPLANAR(!r[2].real(), !r[3].real()))

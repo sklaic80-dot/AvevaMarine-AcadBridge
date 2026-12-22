@@ -189,19 +189,37 @@ using Aveva.PDMS.PMLNet;
             return AcadWorker.OpenInAutoCad(dxfPath, scaleText);
         }
 
+        static System.Collections.Generic.List<string> rowCache = new System.Collections.Generic.List<string>();
+
+        // Reads the AVEVA_EDIT entities into a cache. Returns the row count, or "ERROR: ..." on failure.
         [PMLNetCallable]
-        public string GetEditEntities(string scaleText)
+        public string PrepareEntities(string scaleText)
         {
-            // rows separated by ';', fields by '|'
-            System.Text.StringBuilder sb = new System.Text.StringBuilder();
+            rowCache.Clear();
             foreach (ArrayList row in AcadWorker.GetEditEntities(scaleText))
             {
-                if (sb.Length > 0) sb.Append(';');
-                for (int i = 0; i < row.Count; i++)
-                {
-                    if (i > 0) sb.Append('|');
-                    sb.Append(row[i].ToString().Replace(";", ",").Replace("|", "/"));
-                }
+                string[] f = new string[row.Count];
+                for (int i = 0; i < row.Count; i++) f[i] = row[i].ToString().Replace("|", "/");
+                rowCache.Add(string.Join("|", f));
+            }
+            if (rowCache.Count > 0 && rowCache[0].StartsWith("ERROR|"))
+            {
+                string msg = "ERROR: " + rowCache[0].Substring(6);
+                rowCache.Clear();
+                return msg;
+            }
+            return rowCache.Count.ToString();
+        }
+
+        // Row i (1-based) as "TYPE|v1|v2|...".
+        [PMLNetCallable]
+        public string GetEditRow(string index)
+        {
+            int i;
+            if (!int.TryParse(index, out i) || i < 1 || i > rowCache.Count) return "";
+            return rowCache[i - 1];
+        }
+    }
             }
             return sb.ToString();
         }
