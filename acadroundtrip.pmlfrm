@@ -111,6 +111,12 @@ define method .importBack()
         return
     endif
 
+    -- equivalent of kcs_draft.subview_new('name'): returned geometry goes into a new subview
+    !d.SubviewNew('AVEVA_EDIT')
+    handle any
+        !this.txtStatus.val = 'Subview not created: ' & !!error.text
+    endhandle
+
     !n = 0
     !skipped = 0
     do !i from 1 to !total
