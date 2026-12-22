@@ -11,7 +11,7 @@ using namespace 'AvevaAcadBridge'
 using namespace 'AVEVA.Marine.Drafting'
 using namespace 'AVEVA.Marine.Geometry'
 
-setup form !!acadBridge dialog dock left
+setup form !!acadRoundTrip dialog dock left
     title 'AutoCAD Round-Trip'
     member .bridge is ACADBRIDGE
 
@@ -22,7 +22,7 @@ setup form !!acadBridge dialog dock left
     text .txtStatus width 40 height 3 is STRING noedit
 exit
 
-define method .acadBridge()
+define method .acadRoundTrip()
     !this.txtScale.val = '50'
     !this.bridge = object ACADBRIDGE()
 endmethod
