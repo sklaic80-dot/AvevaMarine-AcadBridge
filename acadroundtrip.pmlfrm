@@ -5,8 +5,6 @@ import 'marapi'
   handle(1000,0)
   endhandle
 import 'AvevaAcadBridge'
-  handle(1000,0)
-  endhandle
 using namespace 'AvevaAcadBridge'
 using namespace 'AVEVA.Marine.Drafting'
 using namespace 'AVEVA.Marine.Geometry'
