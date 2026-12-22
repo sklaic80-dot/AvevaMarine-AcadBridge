@@ -1,0 +1,185 @@
+using System;
+using System.Collections;
+using System.Globalization;
+using System.Runtime.InteropServices;
+using Aveva.PDMS.PMLNet;
+
+namespace AvevaAcadBridge
+{
+    /// <summary>
+    /// AutoCAD side of the round trip (late-bound COM, no interop DLLs). It never touches AVEVA:
+    /// PML exports the DXF and draws the result with marAPI MARDRAFTING.
+    /// .NET 4.0 / C# 4, x86.
+    /// </summary>
+    [PMLNetCallable]
+    public class AcadBridge
+    {
+        const string EditLayer = "AVEVA_EDIT";
+        static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
+
+        [PMLNetCallable]
+        public AcadBridge() { }
+
+        [PMLNetCallable]
+        public void Assign(AcadBridge that) { }
+
+        /// <summary>Step 1: open the DXF, scale up, LTSCALE up, lock layers, AVEVA_EDIT current.</summary>
+        [PMLNetCallable]
+        public string OpenInAutoCad(string dxfPath, string scaleText)
+        {
+            try
+            {
+                double scale = ParseScale(scaleText);
+                if (!System.IO.File.Exists(dxfPath)) return "ERROR: DXF not found: " + dxfPath;
+
+                dynamic acad = GetAcad(true);
+                acad.Visible = true;
+                dynamic doc = acad.Documents.Open(dxfPath, false);
+                doc.Activate();
+
+                double[] origin = new double[] { 0.0, 0.0, 0.0 };
+                dynamic ms = doc.ModelSpace;
+                int n = ms.Count;
+                for (int i = 0; i < n; i++)
+                {
+                    dynamic ent = ms.Item(i);
+                    try { ent.ScaleEntity(origin, scale); }
+                    catch (COMException) { }
+                }
+                doc.SetVariable("LTSCALE", (double)doc.GetVariable("LTSCALE") * scale);
+
+                // Create/activate AVEVA_EDIT first (the current layer cannot be locked), then lock the rest
+                dynamic layers = doc.Layers;
+                dynamic edit = layers.Add(EditLayer);
+                edit.color = 1; // red
+                doc.ActiveLayer = edit;
+                int lc = layers.Count;
+                for (int i = 0; i < lc; i++)
+                {
+                    dynamic l = layers.Item(i);
+                    string name = l.Name;
+                    if (string.Equals(name, EditLayer, StringComparison.OrdinalIgnoreCase)) continue;
+                    try { l.Lock = true; } catch (COMException) { }
+                }
+                edit.Lock = false;
+
+                try { acad.ZoomExtents(); } catch (COMException) { }
+                return "OK";
+            }
+            catch (Exception ex) { return "ERROR: " + ex.Message; }
+        }
+
+        /// <summary>
+        /// Step 2: restore LTSCALE and return AVEVA_EDIT entities already divided by the scale.
+        /// Rows (all values strings, invariant culture, degrees for angles):
+        /// LINE x1 y1 x2 y2 | CIRCLE cx cy r | ARC x1 y1 x2 y2 sweepDeg (counter-clockwise) | TEXT x y height rot text
+        /// The first row is "ERROR", message on failure.
+        /// </summary>
+        [PMLNetCallable]
+        public ArrayList GetEditEntities(string scaleText)
+        {
+            ArrayList rows = new ArrayList();
+            try
+            {
+                double s = ParseScale(scaleText);
+                dynamic acad = GetAcad(false);
+                if (acad == null) { rows.Add(Row("ERROR", "no running AutoCAD instance")); return rows; }
+                dynamic doc = acad.ActiveDocument;
+                doc.SetVariable("LTSCALE", (double)doc.GetVariable("LTSCALE") / s);
+
+                dynamic ms = doc.ModelSpace;
+                int n = ms.Count;
+                for (int i = 0; i < n; i++)
+                {
+                    dynamic ent = ms.Item(i);
+                    string layer = ent.Layer;
+                    if (!string.Equals(layer, EditLayer, StringComparison.OrdinalIgnoreCase)) continue;
+                    string kind = ent.ObjectName;
+                    switch (kind)
+                    {
+                        case "AcDbLine":
+                        {
+                            double[] a = (double[])ent.StartPoint, b = (double[])ent.EndPoint;
+                            rows.Add(Row("LINE", a[0] / s, a[1] / s, b[0] / s, b[1] / s));
+                            break;
+                        }
+                        case "AcDbPolyline":
+                        {
+                            double[] c = (double[])ent.Coordinates; // x,y pairs; bulges ignored
+                            int pts = c.Length / 2;
+                            int segs = ((bool)ent.Closed) ? pts : pts - 1;
+                            for (int k = 0; k < segs; k++)
+                            {
+                                int t = (k + 1) % pts;
+                                rows.Add(Row("LINE", c[2 * k] / s, c[2 * k + 1] / s, c[2 * t] / s, c[2 * t + 1] / s));
+                            }
+                            break;
+                        }
+                        case "AcDbCircle":
+                        {
+                            double[] c = (double[])ent.Center;
+                            rows.Add(Row("CIRCLE", c[0] / s, c[1] / s, (double)ent.Radius / s));
+                            break;
+                        }
+                        case "AcDbArc":
+                        {
+                            double[] c = (double[])ent.Center;
+                            double a1 = (double)ent.StartAngle, a2 = (double)ent.EndAngle, r = (double)ent.Radius / s;
+                            double cx = c[0] / s, cy = c[1] / s;
+                            double sweep = a2 - a1;
+                            while (sweep <= 0) sweep += 2 * Math.PI;
+                            rows.Add(Row("ARC", cx + r * Math.Cos(a1), cy + r * Math.Sin(a1),
+                                cx + r * Math.Cos(a2), cy + r * Math.Sin(a2), sweep * 180.0 / Math.PI));
+                            break;
+                        }
+                        case "AcDbText":
+                        case "AcDbMText":
+                        {
+                            double[] p = (double[])ent.InsertionPoint;
+                            ArrayList r = Row("TEXT", p[0] / s, p[1] / s, (double)ent.Height / s,
+                                (double)ent.Rotation * 180.0 / Math.PI);
+                            r.Add(((string)ent.TextString).Replace("\r", " ").Replace("\n", " "));
+                            rows.Add(r);
+                            break;
+                        }
+                    }
+                }
+            }
+            catch (Exception ex) { rows.Clear(); rows.Add(Row("ERROR", ex.Message)); }
+            return rows;
+        }
+
+        static ArrayList Row(string type, params object[] values)
+        {
+            ArrayList r = new ArrayList();
+            r.Add(type);
+            foreach (object v in values)
+                r.Add(v is double ? ((double)v).ToString("0.######", Inv) : v.ToString());
+            return r;
+        }
+
+        static double ParseScale(string s)
+        {
+            if (s == null) return 50.0;
+            s = s.Trim();
+            int c = s.IndexOf(':');
+            if (c >= 0) s = s.Substring(c + 1);
+            double v;
+            if (!double.TryParse(s, NumberStyles.Float, Inv, out v) || v <= 0.0)
+                throw new ArgumentException("Invalid scale: " + s);
+            return v;
+        }
+
+        static dynamic GetAcad(bool create)
+        {
+            try { return Marshal.GetActiveObject("AutoCAD.Application"); }
+            catch (COMException)
+            {
+                if (!create) return null;
+                Type t = Type.GetTypeFromProgID("AutoCAD.Application");
+                if (t == null) throw new InvalidOperationException("AutoCAD is not installed/registered");
+                return Activator.CreateInstance(t);
+            }
+        }
+    }
+}

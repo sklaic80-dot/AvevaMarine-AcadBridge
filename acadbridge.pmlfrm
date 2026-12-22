@@ -1,0 +1,71 @@
+-- AutoCAD round-trip form. Copy the x86 AvevaAcadBridge.dll into the module exe dir (%pdmsexe%).
+-- Drawing is done with marAPI MARDRAFTING (Marine Draft module).
+-- Signatures verified by reflection on OH12.1.SP5; [CHECK] marks remaining unknowns.
+import 'marapi'
+  handle(1000,0)
+  endhandle
+import 'AvevaAcadBridge'
+  handle(1000,0)
+  endhandle
+using namespace 'AVEVA.Marine.Drafting'
+using namespace 'AVEVA.Marine.Geometry'
+
+setup form !!acadBridge dialog dock left
+    title 'AutoCAD Round-Trip'
+    member .bridge is ACADBRIDGE
+
+    paragraph .lbl text 'Drawing scale  1 :'
+    text .txtScale width 8 is STRING
+    button .btnOpen   'Open in AutoCAD'      call '!this.openInAcad()'
+    button .btnImport 'Import Back to AVEVA' call '!this.importBack()'
+    text .txtStatus width 40 height 3 is STRING noedit
+exit
+
+define method .acadBridge()
+    !this.txtScale.val = '50'
+    !this.bridge = object ACADBRIDGE()
+endmethod
+
+define method .openInAcad()
+    !d = object MARDRAFTING()
+    !file = 'C:/Temp/aveva_export.dxf'              -- folder must exist
+    !d.dwgDxfExport(!file)                          -- [CHECK] arg list
+    !this.txtStatus.val = !this.bridge.OpenInAutoCad(!file, !this.txtScale.val)
+endmethod
+
+define method .importBack()
+    !d = object MARDRAFTING()
+    !items = !this.bridge.GetEditEntities(!this.txtScale.val)
+    !n = 0
+    do !r values !items
+        !t = !r[1]
+        if (!t eq 'ERROR') then
+            !this.txtStatus.val = !r[2]
+            return
+        endif
+        handle any
+            !this.txtStatus.val = 'Failed on ' & !t & ': ' & !!error.text
+            return
+        endhandle
+        if (!t eq 'LINE') then
+            !p1 = object MARPOINTPLANAR(!r[2].real(), !r[3].real())
+            !p2 = object MARPOINTPLANAR(!r[4].real(), !r[5].real())
+            !d.lineNew(object MARRLINEPLANAR(!p1, !p2))
+        elseif (!t eq 'CIRCLE') then
+            !c = object MARPOINTPLANAR(!r[2].real(), !r[3].real())
+            !d.circleNew(object MARCIRCLEPLANAR(!c, !r[4].real()))
+        elseif (!t eq 'ARC') then
+            !p1 = object MARPOINTPLANAR(!r[2].real(), !r[3].real())
+            !p2 = object MARPOINTPLANAR(!r[4].real(), !r[5].real())
+            -- [CHECK] amplitude unit (sent in degrees; try radians if the arc is wrong)
+            !d.arcNew(object MARARCPLANAR(!p1, !p2, !r[6].real()))
+        elseif (!t eq 'TEXT') then
+            !d.textHeightSet(!r[4].real())
+            !d.textRotationSet(!r[5].real())
+            !d.textNew(!r[6], object MARPOINTPLANAR(!r[2].real(), !r[3].real()))
+        endif
+        !n = !n + 1
+    enddo
+    !d.dwgRepaint()
+    !this.txtStatus.val = String(!n) & ' items drawn'
+endmethod
