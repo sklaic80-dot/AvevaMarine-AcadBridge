@@ -176,7 +176,7 @@ using Aveva.PDMS.PMLNet;
         [PMLNetCallable]
         public string OpenInAutoCad(string dxfPath, string scaleText)
         {
-            return AcadWorker.OpenInAutoCad(dxfPath, scaleText);
+            using (new ComRetry()) { return AcadWorker.OpenInAutoCad(dxfPath, scaleText); }
         }
 
         static System.Collections.Generic.List<string> rowCache = new System.Collections.Generic.List<string>();
@@ -186,7 +186,9 @@ using Aveva.PDMS.PMLNet;
         public string PrepareEntities(string scaleText)
         {
             rowCache.Clear();
-            foreach (ArrayList row in AcadWorker.GetEditEntities(scaleText))
+            ArrayList all;
+            using (new ComRetry()) { all = AcadWorker.GetEditEntities(scaleText); }
+            foreach (ArrayList row in all)
             {
                 string[] f = new string[row.Count];
                 for (int i = 0; i < row.Count; i++) f[i] = row[i].ToString().Replace("|", "/");
@@ -210,3 +212,46 @@ using Aveva.PDMS.PMLNet;
             return rowCache[i - 1];
         }
     }
+
+[ComImport, Guid("00000016-0000-0000-C000-000000000046"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IOleMessageFilter
+{
+    [PreserveSig] int HandleInComingCall(int dwCallType, IntPtr hTaskCaller, int dwTickCount, IntPtr lpInterfaceInfo);
+    [PreserveSig] int RetryRejectedCall(IntPtr hTaskCallee, int dwTickCount, int dwRejectType);
+    [PreserveSig] int MessagePending(IntPtr hTaskCallee, int dwTickCount, int dwPendingType);
+}
+
+// Makes COM retry calls that AutoCAD rejects while it is busy (RPC_E_CALL_REJECTED).
+internal sealed class ComRetry : IOleMessageFilter, IDisposable
+{
+    [DllImport("Ole32.dll")]
+    static extern int CoRegisterMessageFilter(IOleMessageFilter newFilter, out IOleMessageFilter oldFilter);
+
+    IOleMessageFilter old;
+    bool registered;
+
+    public ComRetry()
+    {
+        try { registered = CoRegisterMessageFilter(this, out old) == 0; }
+        catch (Exception) { registered = false; }
+    }
+
+    public void Dispose()
+    {
+        if (!registered) return;
+        IOleMessageFilter ignored;
+        try { CoRegisterMessageFilter(old, out ignored); } catch (Exception) { }
+        registered = false;
+    }
+
+    public int HandleInComingCall(int dwCallType, IntPtr hTaskCaller, int dwTickCount, IntPtr lpInterfaceInfo) { return 0; }
+
+    public int RetryRejectedCall(IntPtr hTaskCallee, int dwTickCount, int dwRejectType)
+    {
+        // SERVERCALL_RETRYLATER = 2: retry after 200 ms, give up after 60 s
+        if (dwRejectType == 2 && dwTickCount < 60000) return 200;
+        return -1;
+    }
+
+    public int MessagePending(IntPtr hTaskCallee, int dwTickCount, int dwPendingType) { return 2; }
+}
