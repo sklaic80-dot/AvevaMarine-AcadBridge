@@ -234,21 +234,81 @@ using Aveva.PDMS.PMLNet;
                             break;
                     }
                 }
-                if (needDxf) ReadDimsViaDxf(doc, s, rows);
+                if (needDxf) ReadDimsViaDxf(acad, doc, s, rows);
             }
             catch (Exception ex) { rows.Clear(); rows.Add(Row("ERROR", ex.Message)); }
             return rows;
         }
 
-        // The COM dimension objects do not expose definition points, so read them from a DXFOUT copy.
-        static void ReadDimsViaDxf(dynamic doc, double s, ArrayList rows)
+        // Copies the AVEVA_EDIT entities into a scratch document, scales them down by "divide"
+        // around 0,0,0 and saves that document as DXF. The user's document is never touched.
+        static string CopyEditToDxf(dynamic acad, dynamic doc, double divide, string path)
+        {
+            System.Collections.Generic.List<object> ents = new System.Collections.Generic.List<object>();
+            bool got = false;
+            try
+            {
+                dynamic ss = doc.SelectionSets.Item("AVEVA_RET");
+                int n = ss.Count;
+                for (int i = 0; i < n; i++) ents.Add(ss.Item(i));
+                got = true;
+            }
+            catch (Exception) { ents.Clear(); }
+            if (!got)
+            {
+                foreach (dynamic e in doc.ModelSpace)
+                    if (string.Equals((string)e.Layer, EditLayer, StringComparison.OrdinalIgnoreCase)) ents.Add(e);
+            }
+            if (ents.Count == 0) throw new InvalidOperationException("no entities on " + EditLayer);
+
+            dynamic nd = acad.Documents.Add();
+            try
+            {
+                object[] copies = (object[])doc.CopyObjects(ents.ToArray(), nd.ModelSpace);
+                if (Math.Abs(divide - 1.0) > 1e-9)
+                {
+                    double[] bp = new double[] { 0, 0, 0 };
+                    foreach (dynamic c in copies) { try { c.ScaleEntity(bp, 1.0 / divide); } catch (Exception) { } }
+                }
+                if (System.IO.File.Exists(path)) System.IO.File.Delete(path);
+                nd.SaveAs(path, 13); // acR2000 DXF
+            }
+            finally { try { nd.Close(false); } catch (Exception) { } try { doc.Activate(); } catch (Exception) { } }
+            if (!System.IO.File.Exists(path)) throw new InvalidOperationException("DXF was not written");
+            return path;
+        }
+
+        // Step 2 alternative: DXF of the AVEVA_EDIT entities scaled by 1/scale, for DwgDxfImport.
+        public static string ExportEditDxf(string scaleText)
         {
             try
             {
-                // SendCommand is rejected here ("Invalid input"), so save the DXF document in place and read it
-                string tmp = (string)doc.FullName;
-                if (!tmp.EndsWith(".dxf", StringComparison.OrdinalIgnoreCase)) { rows.Add(Row("SKIP", "dim: document is not a .dxf")); return; }
-                try { doc.Save(); } catch (Exception ex2) { rows.Add(Row("SKIP", "dim save: " + ex2.Message)); return; }
+                double s = ParseScale(scaleText.Trim().TrimEnd('m', 'M'));
+                dynamic acad = GetAcad(false);
+                if (acad == null) return "ERROR: no running AutoCAD instance";
+                dynamic doc = acad.ActiveDocument;
+                doc.SetVariable("LTSCALE", (double)doc.GetVariable("LTSCALE") / s);
+                try
+                {
+                    dynamic sets = doc.SelectionSets;
+                    try { sets.Item("AVEVA_RET").Delete(); } catch (Exception) { }
+                    dynamic ss = sets.Add("AVEVA_RET");
+                    ss.Select(5, Type.Missing, Type.Missing, new short[] { 8 }, new object[] { EditLayer });
+                }
+                catch (Exception) { }
+                return CopyEditToDxf(acad, doc, s, System.IO.Path.Combine(System.IO.Path.GetTempPath(), "aveva_return.dxf"));
+            }
+            catch (Exception ex) { return "ERROR: " + ex.Message; }
+        }
+
+        // The COM dimension objects do not expose definition points, so read them from a scratch DXF.
+        static void ReadDimsViaDxf(dynamic acad, dynamic doc, double s, ArrayList rows)
+        {
+            try
+            {
+                string tmp;
+                try { tmp = CopyEditToDxf(acad, doc, 1.0, System.IO.Path.Combine(System.IO.Path.GetTempPath(), "aveva_dims.dxf")); }
+                catch (Exception ex2) { rows.Add(Row("SKIP", "dim dxf: " + ex2.Message)); return; }
 
                 string[] ln = System.IO.File.ReadAllLines(tmp);
                 bool inEnt = false, isDim = false;
@@ -440,6 +500,13 @@ using Aveva.PDMS.PMLNet;
                 return msg;
             }
             return rowCache.Count.ToString();
+        }
+
+        // Writes the AVEVA_EDIT entities (scaled by 1/scale) to a temp DXF; returns its path or "ERROR: ...".
+        [PMLNetCallable]
+        public string ExportEditDxf(string scaleText)
+        {
+            using (new ComRetry()) { return AcadWorker.ExportEditDxf(scaleText); }
         }
 
         // Row i (1-based) as "TYPE|v1|v2|...".

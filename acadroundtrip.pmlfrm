@@ -1,6 +1,6 @@
 -- AutoCAD round-trip form (Marine Draft). Form name = file name = acadRoundTrip.
 -- Copy the x86 AvevaAcadBridge.dll into the Marine exe folder (same place as PenetrationTitle.dll).
--- Drawing back into Marine uses marAPI MARDRAFTING (no DXF import).
+-- Drawing back into Marine uses marAPI MARDRAFTING, or DwgDxfImport when the DXF toggle is on.
 -- [CHECK] marks the few values not yet confirmed on a live system.
 
 import 'marAPI'
@@ -24,6 +24,7 @@ using namespace 'Aveva.Marine.Geometry'
     text .txtScale 'Drawing scale  1 :' width 8 is STRING
     button .btnOpen   'Open in AutoCAD'      callback '!this.openInAcad()'
     button .btnImport 'Import Back to AVEVA' callback '!this.importBack()'
+    toggle .chkDxf 'DXF import for the return'
     text .txtStatus 'Status' width 40 is STRING
     paragraph .note1 text 'Log in to AutoCAD first.'
     paragraph .note2 text 'In AutoCAD run GRAPHICSCONFIG and toggle Hardware acceleration off.'
@@ -32,6 +33,7 @@ exit
 
 define method .acadRoundTrip()
     !this.txtScale.val = '50'
+    !this.chkDxf.val = FALSE
     !this.txtStatus.val = 'Ready'
 endmethod
 
@@ -99,6 +101,10 @@ define method .importBack()
         !this.txtStatus.val = 'MARDRAFTING: ' & !!error.text
         return
     endhandle
+    if (!this.chkDxf.val) then
+        !this.importDxf(!d)
+        return
+    endif
     !cnt = !this.bridge.PrepareEntities(!this.txtScale.val & 'm')
     handle any
         !this.txtStatus.val = 'AutoCAD: ' & !!error.text
@@ -181,6 +187,37 @@ define method .importBack()
     if (!dimFail gt 0) then
         !this.txtStatus.val = !this.txtStatus.val & ', ' & String(!dimFail) & ' dimensions failed: ' & !dimMsg
     endif
+endmethod
+
+-- Return through DXF: AutoCAD writes the AVEVA_EDIT entities scaled by 1/N, Marine imports the file.
+define method .importDxf(!d is MARDRAFTING)
+    !path = !this.bridge.ExportEditDxf(!this.txtScale.val)
+    handle any
+        !this.txtStatus.val = 'AutoCAD: ' & !!error.text
+        return
+    endhandle
+    if (!path.substring(1, 5) eq 'ERROR') then
+        !this.txtStatus.val = !path
+        return
+    endif
+    !k = 1
+    do
+        !name = 'Acad_import_' & !k.string()
+        !exists = TRUE
+        !exists = !d.DwgExist(!name)
+        handle any
+            !exists = FALSE
+        endhandle
+        break if (!exists.not())
+        !k = !k + 1
+        break if (!k gt 500)
+    enddo
+    !d.DwgDxfImport(!path, !name)
+    handle any
+        !this.txtStatus.val = 'DwgDxfImport: ' & !!error.text
+        return
+    endhandle
+    !this.txtStatus.val = 'DXF imported as drawing ' & !name
 endmethod
 
 -- Draws one returned row; returns '' on success or the error text.
