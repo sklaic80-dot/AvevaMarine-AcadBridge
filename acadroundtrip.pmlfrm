@@ -300,6 +300,8 @@ define method .drawRow(!d is MARDRAFTING, !r is ARRAY) is STRING
         !amp = 0 - ((!chord / 2) * !tn)
         !d.arcNew(object MARARCPLANAR(!p1, !p2, !amp))
     elseif (!t eq 'DIMLIN' and !sz ge 9) then
+        -- the view is scaled 1/N afterwards, so dimension text is set N times larger (2.5 mm on paper)
+        !d.TextHeightSet(2.5 * !this.txtScale.val.real())
         -- [CHECK] DimLinearNew(polygon, Double, direction, position): the Double is the dimension type: 1 = Normal (see kcs_draft.dim_linear_new example)
         !p1 = object MARPOINTPLANAR(!r[2].real(), !r[3].real())
         !p2 = object MARPOINTPLANAR(!r[4].real(), !r[5].real())
@@ -309,10 +311,14 @@ define method .drawRow(!d is MARDRAFTING, !r is ARRAY) is STRING
         !dir = object MARVECTORPLANAR(!r[8].real(), !r[9].real())
         !d.DimLinearNew(!poly, 1.0, !dir, !pos)
     elseif (!t eq 'DIMRAD' and !sz ge 6) then
+        -- the view is scaled 1/N afterwards, so dimension text is set N times larger (2.5 mm on paper)
+        !d.TextHeightSet(2.5 * !this.txtScale.val.real())
         !c = object MARPOINTPLANAR(!r[2].real(), !r[3].real())
         !pos = object MARPOINTPLANAR(!r[5].real(), !r[6].real())
         !d.DimRadiusNew(object MARCIRCLEPLANAR(!c, !r[4].real()), !pos)
     elseif (!t eq 'DIMDIA' and !sz ge 6) then
+        -- the view is scaled 1/N afterwards, so dimension text is set N times larger (2.5 mm on paper)
+        !d.TextHeightSet(2.5 * !this.txtScale.val.real())
         !c = object MARPOINTPLANAR(!r[2].real(), !r[3].real())
         !pos = object MARPOINTPLANAR(!r[5].real(), !r[6].real())
         !d.DimDiameterNew(object MARCIRCLEPLANAR(!c, !r[4].real()), !pos)
