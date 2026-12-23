@@ -264,7 +264,29 @@ using Aveva.PDMS.PMLNet;
             dynamic nd = acad.Documents.Add();
             try
             {
-                object[] copies = (object[])doc.CopyObjects(ents.ToArray(), nd.ModelSpace);
+                System.Collections.Generic.List<object> copies = new System.Collections.Generic.List<object>();
+                dynamic dest = nd.ModelSpace;
+                try
+                {
+                    object[] wrapped = new object[ents.Count];
+                    for (int i = 0; i < wrapped.Length; i++) wrapped[i] = new DispatchWrapper(ents[i]);
+                    foreach (object c in (Array)doc.CopyObjects(wrapped, dest)) copies.Add(c);
+                }
+                catch (Exception)
+                {
+                    // bulk copy rejected: copy entity by entity
+                    copies.Clear();
+                    foreach (object e1 in ents)
+                    {
+                        try
+                        {
+                            object[] one = new object[] { new DispatchWrapper(e1) };
+                            foreach (object c in (Array)doc.CopyObjects(one, dest)) copies.Add(c);
+                        }
+                        catch (Exception) { }
+                    }
+                }
+                if (copies.Count == 0) throw new InvalidOperationException("CopyObjects copied nothing");
                 if (Math.Abs(divide - 1.0) > 1e-9)
                 {
                     double[] bp = new double[] { 0, 0, 0 };
