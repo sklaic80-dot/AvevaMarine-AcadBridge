@@ -229,6 +229,17 @@ using Aveva.PDMS.PMLNet;
                             rows.Add(r);
                             break;
                         }
+                        case "AcDbSpline":
+                        {
+                            try
+                            {
+                                double[][] pts = SplinePoints(ent);
+                                for (int k = 0; k + 1 < pts.Length; k++)
+                                    rows.Add(Row("LINE", pts[k][0] / s, pts[k][1] / s, pts[k + 1][0] / s, pts[k + 1][1] / s));
+                            }
+                            catch (Exception ex) { rows.Add(Row("SKIP", "spline " + ex.Message)); }
+                            break;
+                        }
                         default:
                             rows.Add(Row("SKIP", "unsupported " + kind));
                             break;
@@ -426,6 +437,44 @@ using Aveva.PDMS.PMLNet;
                 rows.Add(Row("DIMRAD", cx / s, cy / s, r / s, px / s, py / s));
             }
             else rows.Add(Row("SKIP", "unsupported dimension type " + type));
+        }
+
+        // Spline -> polyline points: De Boor evaluation of the B-spline (control points, knots, degree).
+        static double[][] SplinePoints(dynamic ent)
+        {
+            double[] cp = (double[])ent.ControlPoints;
+            double[] kn = (double[])ent.Knots;
+            int deg = (int)ent.Degree, n = cp.Length / 3;
+            if (n < 2 || kn.Length != n + deg + 1)
+            {
+                double[] fp = (double[])ent.FitPoints; // fall back to the fit points
+                double[][] f = new double[fp.Length / 3][];
+                for (int i = 0; i < f.Length; i++) f[i] = new double[] { fp[3 * i], fp[3 * i + 1] };
+                if (f.Length < 2) throw new InvalidOperationException("no points");
+                return f;
+            }
+            int samples = Math.Max(24, n * 10);
+            double t0 = kn[deg], t1 = kn[n];
+            double[][] res = new double[samples + 1][];
+            for (int i = 0; i <= samples; i++)
+            {
+                double t = t0 + (t1 - t0) * i / samples;
+                if (i == samples) t = t1 - 1e-12 * Math.Max(1.0, Math.Abs(t1));
+                int k = deg;
+                while (k < n - 1 && t >= kn[k + 1]) k++;
+                double[] dx = new double[deg + 1], dy = new double[deg + 1];
+                for (int j = 0; j <= deg; j++) { dx[j] = cp[3 * (j + k - deg)]; dy[j] = cp[3 * (j + k - deg) + 1]; }
+                for (int r = 1; r <= deg; r++)
+                    for (int j = deg; j >= r; j--)
+                    {
+                        double den = kn[j + 1 + k - r] - kn[j + k - deg];
+                        double a = den == 0 ? 0 : (t - kn[j + k - deg]) / den;
+                        dx[j] = (1 - a) * dx[j - 1] + a * dx[j];
+                        dy[j] = (1 - a) * dy[j - 1] + a * dy[j];
+                    }
+                res[i] = new double[] { dx[deg], dy[deg] };
+            }
+            return res;
         }
 
         static string CleanText(string t)
