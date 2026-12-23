@@ -170,7 +170,7 @@ using Aveva.PDMS.PMLNet;
                             // a dimension that cannot be read is skipped, never aborts the whole read
                             try
                             {
-                                double[] p1 = (double[])ent.ExtLine1Point, p2 = (double[])ent.ExtLine2Point, dl = (double[])ent.TextPosition;
+                                double[] p1 = GetPt(ent, "ExtLine1Point", "XLine1Point", "ExtLine1StartPoint"), p2 = GetPt(ent, "ExtLine2Point", "XLine2Point", "ExtLine2StartPoint"), dl = GetPt(ent, "TextPosition");
                                 double dx, dy;
                                 if (kind == "AcDbRotatedDimension")
                                 {
@@ -232,6 +232,49 @@ using Aveva.PDMS.PMLNet;
             }
             catch (Exception ex) { rows.Clear(); rows.Add(Row("ERROR", ex.Message)); }
             return rows;
+        }
+
+        static double[] GetPt(object o, params string[] names)
+        {
+            foreach (string n in names)
+            {
+                try { return (double[])o.GetType().InvokeMember(n, System.Reflection.BindingFlags.GetProperty, null, o, null); }
+                catch (Exception) { }
+            }
+            throw new InvalidOperationException("no property " + string.Join("/", names) + "; members: " + Members(o));
+        }
+
+        static string Members(object o)
+        {
+            try
+            {
+                System.Runtime.InteropServices.ComTypes.ITypeInfo ti = ((IDispatchEx)o).GetTypeInfo(0, 0);
+                IntPtr pa; ti.GetTypeAttr(out pa);
+                System.Runtime.InteropServices.ComTypes.TYPEATTR ta = (System.Runtime.InteropServices.ComTypes.TYPEATTR)Marshal.PtrToStructure(pa, typeof(System.Runtime.InteropServices.ComTypes.TYPEATTR));
+                System.Text.StringBuilder sb = new System.Text.StringBuilder();
+                for (int i = 0; i < ta.cFuncs; i++)
+                {
+                    IntPtr pf; ti.GetFuncDesc(i, out pf);
+                    System.Runtime.InteropServices.ComTypes.FUNCDESC fd = (System.Runtime.InteropServices.ComTypes.FUNCDESC)Marshal.PtrToStructure(pf, typeof(System.Runtime.InteropServices.ComTypes.FUNCDESC));
+                    string[] nm = new string[1]; int c;
+                    ti.GetNames(fd.memid, nm, 1, out c);
+                    string t = nm[0];
+                    if (t.IndexOf("Point", StringComparison.OrdinalIgnoreCase) >= 0 || t.IndexOf("Line", StringComparison.OrdinalIgnoreCase) >= 0)
+                        if (sb.ToString().IndexOf(" " + t + ",") < 0) sb.Append(" " + t + ",");
+                    ti.ReleaseFuncDesc(pf);
+                }
+                ti.ReleaseTypeAttr(pa);
+                return sb.ToString();
+            }
+            catch (Exception e) { return "(" + e.Message + ")"; }
+        }
+
+        [ComImport, Guid("00020400-0000-0000-C000-000000000046"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        interface IDispatchEx
+        {
+            int GetTypeInfoCount();
+            [return: MarshalAs(UnmanagedType.Interface)]
+            System.Runtime.InteropServices.ComTypes.ITypeInfo GetTypeInfo(int iTInfo, int lcid);
         }
 
         static void WaitForIdle(dynamic doc)
