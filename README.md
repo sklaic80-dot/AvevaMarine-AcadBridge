@@ -86,4 +86,10 @@ Because everything is scaled up by N, dashed linetypes (`LTSCALE` × N) can also
 
 ## License
 
-No license has been chosen yet; add one before reusing or redistributing.
+[MIT](LICENSE): free for everyone to use, modify and share, as long as the copyright notice
+(Copyright (c) 2026 [sklaic80-dot](https://github.com/sklaic80-dot)) is kept.
+
+## Contact
+
+Questions, bug reports and improvements are welcome through
+[GitHub Issues](https://github.com/sklaic80-dot/AvevaMarine-AcadBridge/issues) on this repository.
