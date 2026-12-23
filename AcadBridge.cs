@@ -40,13 +40,28 @@ using Aveva.PDMS.PMLNet;
                         wasLocked[i] = (bool)l.Lock; wasFrozen[i] = (bool)l.Freeze; wasOff[i] = !(bool)l.LayerOn;
                         l.Lock = false; l.LayerOn = true; l.Freeze = false;
                     }
-                    catch (COMException) { }
+                    catch (Exception) { }
                 }
 
-                // one native SCALE command is much faster than one COM call per entity
-                doc.ActiveSpace = 1; // model space
-                doc.SendCommand("\u0003\u0003_.SCALE _ALL  0,0,0 " + scale.ToString(Inv) + " ");
-                WaitForIdle(doc);
+                // native SCALE is much faster than per-entity COM calls; fall back if it fails
+                bool scaled = false;
+                try
+                {
+                    try { doc.ActiveSpace = 1; } catch (Exception) { }
+                    int before = (int)doc.ModelSpace.Count;
+                    doc.SendCommand("\u0003\u0003_.SCALE _ALL  0,0,0 " + scale.ToString(Inv) + " ");
+                    WaitForIdle(doc);
+                    scaled = before > 0;
+                }
+                catch (Exception) { scaled = false; }
+                if (!scaled)
+                {
+                    double[] bp = new double[] { 0, 0, 0 };
+                    foreach (dynamic ent in doc.ModelSpace)
+                    {
+                        try { ent.ScaleEntity(bp, scale); } catch (Exception) { }
+                    }
+                }
                 doc.SetVariable("LTSCALE", (double)doc.GetVariable("LTSCALE") * scale);
 
                 for (int i = 0; i < lc; i++)
@@ -58,14 +73,14 @@ using Aveva.PDMS.PMLNet;
                         if (wasOff[i]) l.LayerOn = false;
                         if (wasLocked[i]) l.Lock = true;
                     }
-                    catch (COMException) { }
+                    catch (Exception) { }
                 }
 
                 dynamic edit = layers.Add(EditLayer);
                 edit.color = 1; // red
                 doc.ActiveLayer = edit;
 
-                try { acad.ZoomExtents(); } catch (COMException) { }
+                try { acad.ZoomExtents(); } catch (Exception) { }
                 return "OK";
             }
             catch (Exception ex) { return "ERROR: " + ex.Message; }
