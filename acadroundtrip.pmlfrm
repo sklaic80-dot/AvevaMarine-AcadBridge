@@ -237,34 +237,38 @@ define method .importDxf(!d is MARDRAFTING)
         !msg = 'DwgDxfImport: ' & !!error.text
     endhandle
     if (!msg.length() eq 0) then
-        !ok = TRUE
-        !h = !d.SubpictureCurrentGetPML()
-        handle any
-            !ok = FALSE
-        endhandle
-        if (!ok.not()) then
+        -- the handle source is unverified: try each candidate until SubpictureSave accepts it
+        !saved = FALSE
+        !log = ''
+        do !c from 1 to 3
             !ok = TRUE
-            !h = !d.ViewIdentify(!name)
+            if (!c eq 1) then
+                !h = !d.ViewIdentify(!name)
+            elseif (!c eq 2) then
+                !h = !d.SubviewIdentify(!name)
+            else
+                !h = !d.SubpictureCurrentGetPML()
+            endif
             handle any
                 !ok = FALSE
+                !log = !log & ' [' & !c.string() & ' get: ' & !!error.text & ']'
             endhandle
+            if (!ok) then
+                if (!h.objectType() eq 'ARRAY') then
+                    !h = !h[1]
+                endif
+                !saved = TRUE
+                !d.SubpictureSave(!h, !name)
+                handle any
+                    !saved = FALSE
+                    !log = !log & ' [' & !c.string() & ' save: ' & !!error.text & ']'
+                endhandle
+            endif
+            break if (!saved)
+        enddo
+        if (!saved.not()) then
+            !msg = 'No subpicture saved:' & !log
         endif
-        if (!ok.not()) then
-            !ok = TRUE
-            !h = !d.SubviewIdentify(!name)
-            handle any
-                !ok = FALSE
-            endhandle
-        endif
-        if (!ok.not()) then
-            !msg = 'No subpicture handle found after DXF import'
-        endif
-    endif
-    if (!msg.length() eq 0) then
-        !d.SubpictureSave(!h, !name)
-        handle any
-            !msg = 'SubpictureSave: ' & !!error.text
-        endhandle
     endif
     !d.DwgSave()
     handle any
