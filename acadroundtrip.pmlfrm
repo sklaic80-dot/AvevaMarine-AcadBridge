@@ -145,6 +145,11 @@ define method .importBack()
         return
     endhandle
 
+    -- scale the (empty) view to 1:N first so Marine sizes dimension text and arrows for that view scale
+    !d.ViewScale(!sv, 1.0 / !this.txtScale.val.real(), object MARPOINTPLANAR(0.0, 0.0))
+    handle any
+        !this.txtStatus.val = 'ViewScale: ' & !!error.text
+    endhandle
     !n = 0
     !skipped = 0
     !dimFail = 0
@@ -171,11 +176,6 @@ define method .importBack()
             !n = !n + 1
         endif
     enddo
-    -- geometry was drawn at model size; scale the view to 1:N so measured values stay model values
-    !d.ViewScale(!sv, 1.0 / !this.txtScale.val.real(), object MARPOINTPLANAR(0.0, 0.0))
-    handle any
-        !this.txtStatus.val = 'ViewScale: ' & !!error.text
-    endhandle
     !d.SubpictureCurrentSet()
     handle any
     endhandle
@@ -237,10 +237,28 @@ define method .importDxf(!d is MARDRAFTING)
         !msg = 'DwgDxfImport: ' & !!error.text
     endhandle
     if (!msg.length() eq 0) then
-        !h = !d.SubpictureCurrentGet()
+        !ok = TRUE
+        !h = !d.SubpictureCurrentGetPML()
         handle any
-            !msg = 'SubpictureCurrentGet: ' & !!error.text
+            !ok = FALSE
         endhandle
+        if (!ok.not()) then
+            !ok = TRUE
+            !h = !d.ViewIdentify(!name)
+            handle any
+                !ok = FALSE
+            endhandle
+        endif
+        if (!ok.not()) then
+            !ok = TRUE
+            !h = !d.SubviewIdentify(!name)
+            handle any
+                !ok = FALSE
+            endhandle
+        endif
+        if (!ok.not()) then
+            !msg = 'No subpicture handle found after DXF import'
+        endif
     endif
     if (!msg.length() eq 0) then
         !d.SubpictureSave(!h, !name)
@@ -300,8 +318,6 @@ define method .drawRow(!d is MARDRAFTING, !r is ARRAY) is STRING
         !amp = 0 - ((!chord / 2) * !tn)
         !d.arcNew(object MARARCPLANAR(!p1, !p2, !amp))
     elseif (!t eq 'DIMLIN' and !sz ge 9) then
-        -- the view is scaled 1/N afterwards, so dimension text is set N times larger (2.5 mm on paper)
-        !d.TextHeightSet(2.5 * !this.txtScale.val.real())
         -- [CHECK] DimLinearNew(polygon, Double, direction, position): the Double is the dimension type: 1 = Normal (see kcs_draft.dim_linear_new example)
         !p1 = object MARPOINTPLANAR(!r[2].real(), !r[3].real())
         !p2 = object MARPOINTPLANAR(!r[4].real(), !r[5].real())
@@ -311,14 +327,10 @@ define method .drawRow(!d is MARDRAFTING, !r is ARRAY) is STRING
         !dir = object MARVECTORPLANAR(!r[8].real(), !r[9].real())
         !d.DimLinearNew(!poly, 1.0, !dir, !pos)
     elseif (!t eq 'DIMRAD' and !sz ge 6) then
-        -- the view is scaled 1/N afterwards, so dimension text is set N times larger (2.5 mm on paper)
-        !d.TextHeightSet(2.5 * !this.txtScale.val.real())
         !c = object MARPOINTPLANAR(!r[2].real(), !r[3].real())
         !pos = object MARPOINTPLANAR(!r[5].real(), !r[6].real())
         !d.DimRadiusNew(object MARCIRCLEPLANAR(!c, !r[4].real()), !pos)
     elseif (!t eq 'DIMDIA' and !sz ge 6) then
-        -- the view is scaled 1/N afterwards, so dimension text is set N times larger (2.5 mm on paper)
-        !d.TextHeightSet(2.5 * !this.txtScale.val.real())
         !c = object MARPOINTPLANAR(!r[2].real(), !r[3].real())
         !pos = object MARPOINTPLANAR(!r[5].real(), !r[6].real())
         !d.DimDiameterNew(object MARCIRCLEPLANAR(!c, !r[4].real()), !pos)
