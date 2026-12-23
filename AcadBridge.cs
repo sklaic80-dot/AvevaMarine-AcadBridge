@@ -97,11 +97,15 @@ using Aveva.PDMS.PMLNet;
             ArrayList rows = new ArrayList();
             try
             {
+                // trailing "m" = keep model-size coordinates (the AVEVA view carries the 1:N scale)
+                bool model = scaleText != null && scaleText.Trim().EndsWith("m", StringComparison.OrdinalIgnoreCase);
+                if (model) scaleText = scaleText.Trim().TrimEnd('m', 'M');
                 double s = ParseScale(scaleText);
                 dynamic acad = GetAcad(false);
                 if (acad == null) { rows.Add(Row("ERROR", "no running AutoCAD instance")); return rows; }
                 dynamic doc = acad.ActiveDocument;
                 doc.SetVariable("LTSCALE", (double)doc.GetVariable("LTSCALE") / s);
+                if (model) s = 1.0;
 
                 // select only AVEVA_EDIT entities inside AutoCAD instead of testing every entity over COM
                 dynamic src = null;
@@ -221,7 +225,7 @@ using Aveva.PDMS.PMLNet;
                             double[] p = (double[])ent.InsertionPoint;
                             ArrayList r = Row("TEXT", p[0] / s, p[1] / s, (double)ent.Height / s,
                                 (double)ent.Rotation * 180.0 / Math.PI);
-                            r.Add(((string)ent.TextString).Replace("\r", " ").Replace("\n", " "));
+                            r.Add(CleanText((string)ent.TextString));
                             rows.Add(r);
                             break;
                         }
@@ -243,11 +247,12 @@ using Aveva.PDMS.PMLNet;
             try
             {
                 if (System.IO.File.Exists(tmp)) System.IO.File.Delete(tmp);
-                object oldFd = doc.GetVariable("FILEDIA");
-                doc.SetVariable("FILEDIA", (short)0);
-                doc.SendCommand("\u0003\u0003_.DXFOUT\n\"" + tmp + "\"\n\n");
+                doc.SendCommand("\u0003\u0003_.FILEDIA 0\n");
                 WaitForIdle(doc);
-                doc.SetVariable("FILEDIA", oldFd);
+                doc.SendCommand("_.DXFOUT\n\"" + tmp + "\"\n\n");
+                WaitForIdle(doc);
+                doc.SendCommand("_.FILEDIA 1\n");
+                WaitForIdle(doc);
                 if (!System.IO.File.Exists(tmp)) { rows.Add(Row("SKIP", "dim DXFOUT failed")); return; }
 
                 string[] ln = System.IO.File.ReadAllLines(tmp);
@@ -306,6 +311,14 @@ using Aveva.PDMS.PMLNet;
                 rows.Add(Row("DIMRAD", cx / s, cy / s, r / s, px / s, py / s));
             }
             else rows.Add(Row("SKIP", "unsupported dimension type " + type));
+        }
+
+        static string CleanText(string t)
+        {
+            t = t.Replace("\r", " ").Replace("\n", " ").Replace("\\P", " ");
+            t = System.Text.RegularExpressions.Regex.Replace(t, @"\\[LlOoKk]", "");
+            t = System.Text.RegularExpressions.Regex.Replace(t, @"\\[A-Za-z][^;]*;", "");
+            return t.Replace("{", "").Replace("}", "").Replace("|", "/").Trim();
         }
 
         static double[] GetPt(object o, params string[] names)

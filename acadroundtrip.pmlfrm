@@ -99,7 +99,7 @@ define method .importBack()
         !this.txtStatus.val = 'MARDRAFTING: ' & !!error.text
         return
     endhandle
-    !cnt = !this.bridge.PrepareEntities(!this.txtScale.val)
+    !cnt = !this.bridge.PrepareEntities(!this.txtScale.val & 'm')
     handle any
         !this.txtStatus.val = 'AutoCAD: ' & !!error.text
         return
@@ -165,6 +165,11 @@ define method .importBack()
             !n = !n + 1
         endif
     enddo
+    -- geometry was drawn at model size; scale the view to 1:N so measured values stay model values
+    !d.ViewScale(!sv, 1.0 / !this.txtScale.val.real())
+    handle any
+        !this.txtStatus.val = 'ViewScale: ' & !!error.text
+    endhandle
     !d.SubpictureCurrentSet()
     handle any
     endhandle
