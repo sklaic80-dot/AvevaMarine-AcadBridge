@@ -240,11 +240,16 @@ define method .importDxf(!d is MARDRAFTING)
         -- the handle source is unverified: try each candidate until SubpictureSave accepts it
         !saved = FALSE
         !log = ''
-        do !c from 1 to 3
+        do !c from 1 to 5
             !ok = TRUE
             if (!c eq 1) then
-                !h = !d.ViewIdentify(!name)
+                -- Draft Explorer shows the imported view as 'VIEW 1'
+                !h = !d.ViewIdentify('VIEW 1')
             elseif (!c eq 2) then
+                !h = !d.ViewIdentify('View 1')
+            elseif (!c eq 3) then
+                !h = !d.ViewIdentify(!name)
+            elseif (!c eq 4) then
                 !h = !d.SubviewIdentify(!name)
             else
                 !h = !d.SubpictureCurrentGetPML()
@@ -292,6 +297,12 @@ define method .importDxf(!d is MARDRAFTING)
         return
     endhandle
     !d.dwgRepaint()
+    -- DwgDxfImport always makes a drawing; remove it again now that its content is a subpicture
+    !d.DwgDelete(!name)
+    handle any
+        !this.txtStatus.val = 'DXF inserted as subpicture ' & !name & ' (scratch drawing not deleted: ' & !!error.text & ')'
+        return
+    endhandle
     !this.txtStatus.val = 'DXF inserted as subpicture ' & !name
 endmethod
 
