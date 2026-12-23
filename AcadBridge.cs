@@ -261,6 +261,31 @@ using Aveva.PDMS.PMLNet;
             }
             if (ents.Count == 0) throw new InvalidOperationException("no entities on " + EditLayer);
 
+            string wbErr = "";
+            try
+            {
+                // WBLOCK takes the selection set itself (no entity array), then reopen that DWG, scale, save as DXF
+                string dwg = System.IO.Path.ChangeExtension(path, ".dwg");
+                if (System.IO.File.Exists(dwg)) System.IO.File.Delete(dwg);
+                dynamic wss = doc.SelectionSets.Item("AVEVA_RET");
+                doc.Wblock(dwg, wss);
+                if (!System.IO.File.Exists(dwg)) throw new InvalidOperationException("WBLOCK wrote nothing");
+                dynamic wd = acad.Documents.Open(dwg, false);
+                try
+                {
+                    if (Math.Abs(divide - 1.0) > 1e-9)
+                    {
+                        double[] bp0 = new double[] { 0, 0, 0 };
+                        foreach (dynamic e2 in wd.ModelSpace) { try { e2.ScaleEntity(bp0, 1.0 / divide); } catch (Exception) { } }
+                    }
+                    if (System.IO.File.Exists(path)) System.IO.File.Delete(path);
+                    wd.SaveAs(path, 13);
+                }
+                finally { try { wd.Close(false); } catch (Exception) { } try { doc.Activate(); } catch (Exception) { } }
+                if (System.IO.File.Exists(path)) return path;
+            }
+            catch (Exception ex) { wbErr = "WBLOCK: " + ex.Message + "; "; }
+
             dynamic nd = acad.Documents.Add();
             try
             {
@@ -286,7 +311,7 @@ using Aveva.PDMS.PMLNet;
                         catch (Exception) { }
                     }
                 }
-                if (copies.Count == 0) throw new InvalidOperationException("CopyObjects copied nothing");
+                if (copies.Count == 0) throw new InvalidOperationException(wbErr + "CopyObjects copied nothing");
                 if (Math.Abs(divide - 1.0) > 1e-9)
                 {
                     double[] bp = new double[] { 0, 0, 0 };
