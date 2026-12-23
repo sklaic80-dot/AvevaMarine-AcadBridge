@@ -243,21 +243,12 @@ using Aveva.PDMS.PMLNet;
         // The COM dimension objects do not expose definition points, so read them from a DXFOUT copy.
         static void ReadDimsViaDxf(dynamic doc, double s, ArrayList rows)
         {
-            string tmp = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "aveva_dims.dxf");
             try
             {
-                if (System.IO.File.Exists(tmp)) System.IO.File.Delete(tmp);
-                string step = "FILEDIA0";
-                try
-                {
-                    doc.SendCommand("\u0003\u0003_.FILEDIA 0\n"); WaitForIdle(doc);
-                    step = "DXFOUT";
-                    doc.SendCommand("_.DXFOUT\n\"" + tmp + "\"\n\n"); WaitForIdle(doc);
-                    step = "FILEDIA1";
-                    doc.SendCommand("_.FILEDIA 1\n"); WaitForIdle(doc);
-                }
-                catch (Exception ex2) { rows.Add(Row("SKIP", "dim dxf step " + step + ": " + ex2.Message)); return; }
-                if (!System.IO.File.Exists(tmp)) { rows.Add(Row("SKIP", "dim DXFOUT failed")); return; }
+                // SendCommand is rejected here ("Invalid input"), so save the DXF document in place and read it
+                string tmp = (string)doc.FullName;
+                if (!tmp.EndsWith(".dxf", StringComparison.OrdinalIgnoreCase)) { rows.Add(Row("SKIP", "dim: document is not a .dxf")); return; }
+                try { doc.Save(); } catch (Exception ex2) { rows.Add(Row("SKIP", "dim save: " + ex2.Message)); return; }
 
                 string[] ln = System.IO.File.ReadAllLines(tmp);
                 bool inEnt = false, isDim = false;
