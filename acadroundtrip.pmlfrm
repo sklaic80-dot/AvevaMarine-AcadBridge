@@ -145,11 +145,6 @@ define method .importBack()
         return
     endhandle
 
-    -- scale the (empty) view to 1:N first so Marine sizes dimension text and arrows for that view scale
-    !d.ViewScale(!sv, 1.0 / !this.txtScale.val.real(), object MARPOINTPLANAR(0.0, 0.0))
-    handle any
-        !this.txtStatus.val = 'ViewScale: ' & !!error.text
-    endhandle
     !n = 0
     !skipped = 0
     !dimFail = 0
@@ -176,6 +171,11 @@ define method .importBack()
             !n = !n + 1
         endif
     enddo
+    -- geometry was drawn at model size; scale the view to 1:N so measured values stay model values
+    !d.ViewScale(!sv, 1.0 / !this.txtScale.val.real(), object MARPOINTPLANAR(0.0, 0.0))
+    handle any
+        !this.txtStatus.val = 'ViewScale: ' & !!error.text
+    endhandle
     !d.SubpictureCurrentSet()
     handle any
     endhandle
