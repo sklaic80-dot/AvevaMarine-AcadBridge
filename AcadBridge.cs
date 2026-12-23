@@ -247,12 +247,16 @@ using Aveva.PDMS.PMLNet;
             try
             {
                 if (System.IO.File.Exists(tmp)) System.IO.File.Delete(tmp);
-                doc.SendCommand("\u0003\u0003_.FILEDIA 0\n");
-                WaitForIdle(doc);
-                doc.SendCommand("_.DXFOUT\n\"" + tmp + "\"\n\n");
-                WaitForIdle(doc);
-                doc.SendCommand("_.FILEDIA 1\n");
-                WaitForIdle(doc);
+                string step = "FILEDIA0";
+                try
+                {
+                    doc.SendCommand("\u0003\u0003_.FILEDIA 0\n"); WaitForIdle(doc);
+                    step = "DXFOUT";
+                    doc.SendCommand("_.DXFOUT\n\"" + tmp + "\"\n\n"); WaitForIdle(doc);
+                    step = "FILEDIA1";
+                    doc.SendCommand("_.FILEDIA 1\n"); WaitForIdle(doc);
+                }
+                catch (Exception ex2) { rows.Add(Row("SKIP", "dim dxf step " + step + ": " + ex2.Message)); return; }
                 if (!System.IO.File.Exists(tmp)) { rows.Add(Row("SKIP", "dim DXFOUT failed")); return; }
 
                 string[] ln = System.IO.File.ReadAllLines(tmp);

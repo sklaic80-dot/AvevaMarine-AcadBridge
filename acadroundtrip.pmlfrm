@@ -166,7 +166,7 @@ define method .importBack()
         endif
     enddo
     -- geometry was drawn at model size; scale the view to 1:N so measured values stay model values
-    !d.ViewScale(!sv, 1.0 / !this.txtScale.val.real())
+    !d.ViewScale(!sv, 1.0 / !this.txtScale.val.real(), object MARPOINTPLANAR(0.0, 0.0))
     handle any
         !this.txtStatus.val = 'ViewScale: ' & !!error.text
     endhandle
