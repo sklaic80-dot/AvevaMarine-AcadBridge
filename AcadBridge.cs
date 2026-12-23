@@ -116,38 +116,51 @@ using Aveva.PDMS.PMLNet;
                         case "AcDbRotatedDimension":
                         case "AcDbAlignedDimension":
                         {
-                            double[] p1 = (double[])ent.XLine1Point, p2 = (double[])ent.XLine2Point, dl = (double[])ent.DimLinePoint;
-                            double dx, dy;
-                            if (kind == "AcDbRotatedDimension")
+                            // a dimension that cannot be read is skipped, never aborts the whole read
+                            try
                             {
-                                double rot = (double)ent.Rotation;
-                                dx = Math.Cos(rot); dy = Math.Sin(rot);
+                                double[] p1 = (double[])ent.ExtLine1Point, p2 = (double[])ent.ExtLine2Point, dl = (double[])ent.TextPosition;
+                                double dx, dy;
+                                if (kind == "AcDbRotatedDimension")
+                                {
+                                    double rot = (double)ent.Rotation;
+                                    dx = Math.Cos(rot); dy = Math.Sin(rot);
+                                }
+                                else
+                                {
+                                    double ex = p2[0] - p1[0], ey = p2[1] - p1[1], len = Math.Sqrt(ex * ex + ey * ey);
+                                    if (len < 1e-12) break;
+                                    dx = ex / len; dy = ey / len;
+                                }
+                                // DIMLIN x1 y1 x2 y2 dimLineX dimLineY dirX dirY
+                                rows.Add(Row("DIMLIN", p1[0] / s, p1[1] / s, p2[0] / s, p2[1] / s, dl[0] / s, dl[1] / s, dx, dy));
                             }
-                            else
-                            {
-                                double ex = p2[0] - p1[0], ey = p2[1] - p1[1], len = Math.Sqrt(ex * ex + ey * ey);
-                                if (len < 1e-12) break;
-                                dx = ex / len; dy = ey / len;
-                            }
-                            // DIMLIN x1 y1 x2 y2 dimLineX dimLineY dirX dirY
-                            rows.Add(Row("DIMLIN", p1[0] / s, p1[1] / s, p2[0] / s, p2[1] / s, dl[0] / s, dl[1] / s, dx, dy));
+                            catch (Exception) { }
                             break;
                         }
                         case "AcDbRadialDimension":
                         {
-                            double[] c = (double[])ent.Center, ch = (double[])ent.ChordPoint;
-                            double r = Math.Sqrt((ch[0] - c[0]) * (ch[0] - c[0]) + (ch[1] - c[1]) * (ch[1] - c[1]));
-                            // DIMRAD cx cy r chordX chordY
-                            rows.Add(Row("DIMRAD", c[0] / s, c[1] / s, r / s, ch[0] / s, ch[1] / s));
+                            try
+                            {
+                                double[] c = (double[])ent.Center, ch = (double[])ent.ChordPoint;
+                                double r = Math.Sqrt((ch[0] - c[0]) * (ch[0] - c[0]) + (ch[1] - c[1]) * (ch[1] - c[1]));
+                                // DIMRAD cx cy r chordX chordY
+                                rows.Add(Row("DIMRAD", c[0] / s, c[1] / s, r / s, ch[0] / s, ch[1] / s));
+                            }
+                            catch (Exception) { }
                             break;
                         }
                         case "AcDbDiametricDimension":
                         {
-                            double[] a = (double[])ent.ChordPoint, b = (double[])ent.FarChordPoint;
-                            double cx = (a[0] + b[0]) / 2, cy = (a[1] + b[1]) / 2;
-                            double r = Math.Sqrt((a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1])) / 2;
-                            // DIMDIA cx cy r chordX chordY
-                            rows.Add(Row("DIMDIA", cx / s, cy / s, r / s, a[0] / s, a[1] / s));
+                            try
+                            {
+                                double[] a = (double[])ent.ChordPoint, b = (double[])ent.FarChordPoint;
+                                double cx = (a[0] + b[0]) / 2, cy = (a[1] + b[1]) / 2;
+                                double r = Math.Sqrt((a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1])) / 2;
+                                // DIMDIA cx cy r chordX chordY
+                                rows.Add(Row("DIMDIA", cx / s, cy / s, r / s, a[0] / s, a[1] / s));
+                            }
+                            catch (Exception) { }
                             break;
                         }
                         case "AcDbText":
