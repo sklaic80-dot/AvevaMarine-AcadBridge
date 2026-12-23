@@ -200,6 +200,14 @@ define method .importDxf(!d is MARDRAFTING)
         !this.txtStatus.val = !path
         return
     endif
+    -- DwgDxfImport cannot run while a drawing is claimed (Mar_DrawingIsCurrent):
+    -- save and close the current drawing, import into a scratch drawing, save the import as
+    -- a subpicture, reopen the original and insert the subpicture.
+    !orig = !d.DwgNameGet()
+    handle any
+        !this.txtStatus.val = 'DwgNameGet: ' & !!error.text
+        return
+    endhandle
     !k = 1
     do
         !name = 'Acad_import_' & !k.string()
@@ -212,12 +220,57 @@ define method .importDxf(!d is MARDRAFTING)
         !k = !k + 1
         break if (!k gt 500)
     enddo
-    !d.DwgDxfImport(!path, !name)
+    !d.DwgSave()
     handle any
-        !this.txtStatus.val = 'DwgDxfImport: ' & !!error.text
+        !this.txtStatus.val = 'DwgSave: ' & !!error.text
         return
     endhandle
-    !this.txtStatus.val = 'DXF imported as drawing ' & !name
+    !d.DwgClose()
+    handle any
+        !this.txtStatus.val = 'DwgClose: ' & !!error.text
+        return
+    endhandle
+
+    !msg = ''
+    !d.DwgDxfImport(!path, !name)
+    handle any
+        !msg = 'DwgDxfImport: ' & !!error.text
+    endhandle
+    if (!msg.length() eq 0) then
+        !h = !d.SubpictureCurrentGet()
+        handle any
+            !msg = 'SubpictureCurrentGet: ' & !!error.text
+        endhandle
+    endif
+    if (!msg.length() eq 0) then
+        !d.SubpictureSave(!h, !name)
+        handle any
+            !msg = 'SubpictureSave: ' & !!error.text
+        endhandle
+    endif
+    !d.DwgSave()
+    handle any
+    endhandle
+    !d.DwgClose()
+    handle any
+    endhandle
+
+    !d.DwgOpen(!orig)
+    handle any
+        !this.txtStatus.val = 'Reopen ' & !orig & ': ' & !!error.text & ' ' & !msg
+        return
+    endhandle
+    if (!msg.length() gt 0) then
+        !this.txtStatus.val = !msg & ' (imported as drawing ' & !name & ')'
+        return
+    endif
+    !d.SubpictureInsert(!name)
+    handle any
+        !this.txtStatus.val = 'SubpictureInsert: ' & !!error.text
+        return
+    endhandle
+    !d.dwgRepaint()
+    !this.txtStatus.val = 'DXF inserted as subpicture ' & !name
 endmethod
 
 -- Draws one returned row; returns '' on success or the error text.
