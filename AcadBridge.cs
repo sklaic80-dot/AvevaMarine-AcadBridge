@@ -276,7 +276,20 @@ using Aveva.PDMS.PMLNet;
                     if (Math.Abs(divide - 1.0) > 1e-9)
                     {
                         double[] bp0 = new double[] { 0, 0, 0 };
-                        foreach (dynamic e2 in wd.ModelSpace) { try { e2.ScaleEntity(bp0, 1.0 / divide); } catch (Exception) { } }
+                        foreach (dynamic e2 in wd.ModelSpace)
+                        {
+                            try { e2.ScaleEntity(bp0, 1.0 / divide); } catch (Exception) { }
+                            // dimension text/arrows follow the dimension scale, so shrink it too and keep the model value shown
+                            try
+                            {
+                                if (((string)e2.ObjectName).EndsWith("Dimension", StringComparison.Ordinal))
+                                {
+                                    e2.ScaleFactor = (double)e2.ScaleFactor / divide;
+                                    e2.LinearScaleFactor = (double)e2.LinearScaleFactor * divide;
+                                }
+                            }
+                            catch (Exception) { }
+                        }
                     }
                     if (System.IO.File.Exists(path)) System.IO.File.Delete(path);
                     wd.SaveAs(path, 13);
