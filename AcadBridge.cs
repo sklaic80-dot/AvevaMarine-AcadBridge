@@ -29,18 +29,38 @@ using Aveva.PDMS.PMLNet;
                 dynamic doc = acad.Documents.Open(dxfPath, false);
                 doc.Activate();
 
-                double[] origin = new double[] { 0.0, 0.0, 0.0 };
-                dynamic ms = doc.ModelSpace;
-                int n = ms.Count;
-                for (int i = 0; i < n; i++)
+                dynamic layers = doc.Layers;
+                int lc = layers.Count;
+                bool[] wasLocked = new bool[lc], wasFrozen = new bool[lc], wasOff = new bool[lc];
+                for (int i = 0; i < lc; i++)
                 {
-                    dynamic ent = ms.Item(i);
-                    try { ent.ScaleEntity(origin, scale); }
+                    dynamic l = layers.Item(i);
+                    try
+                    {
+                        wasLocked[i] = (bool)l.Lock; wasFrozen[i] = (bool)l.Freeze; wasOff[i] = !(bool)l.LayerOn;
+                        l.Lock = false; l.LayerOn = true; l.Freeze = false;
+                    }
                     catch (COMException) { }
                 }
+
+                // one native SCALE command is much faster than one COM call per entity
+                doc.ActiveSpace = 1; // model space
+                doc.SendCommand("\u0003\u0003_.SCALE _ALL  0,0,0 " + scale.ToString(Inv) + " ");
+                WaitForIdle(doc);
                 doc.SetVariable("LTSCALE", (double)doc.GetVariable("LTSCALE") * scale);
 
-                dynamic layers = doc.Layers;
+                for (int i = 0; i < lc; i++)
+                {
+                    dynamic l = layers.Item(i);
+                    try
+                    {
+                        if (wasFrozen[i]) l.Freeze = true;
+                        if (wasOff[i]) l.LayerOn = false;
+                        if (wasLocked[i]) l.Lock = true;
+                    }
+                    catch (COMException) { }
+                }
+
                 dynamic edit = layers.Add(EditLayer);
                 edit.color = 1; // red
                 doc.ActiveLayer = edit;
@@ -68,13 +88,29 @@ using Aveva.PDMS.PMLNet;
                 dynamic doc = acad.ActiveDocument;
                 doc.SetVariable("LTSCALE", (double)doc.GetVariable("LTSCALE") / s);
 
-                dynamic ms = doc.ModelSpace;
-                int n = ms.Count;
+                // select only AVEVA_EDIT entities inside AutoCAD instead of testing every entity over COM
+                dynamic src = null;
+                bool filtered = false;
+                try
+                {
+                    dynamic sets = doc.SelectionSets;
+                    try { sets.Item("AVEVA_RET").Delete(); } catch (Exception) { }
+                    dynamic ss = sets.Add("AVEVA_RET");
+                    ss.Select(5, Type.Missing, Type.Missing, new short[] { 8 }, new object[] { EditLayer });
+                    src = ss;
+                    filtered = true;
+                }
+                catch (Exception) { src = null; }
+                if (src == null) src = doc.ModelSpace;
+                int n = src.Count;
                 for (int i = 0; i < n; i++)
                 {
-                    dynamic ent = ms.Item(i);
-                    string layer = ent.Layer;
-                    if (!string.Equals(layer, EditLayer, StringComparison.OrdinalIgnoreCase)) continue;
+                    dynamic ent = src.Item(i);
+                    if (!filtered)
+                    {
+                        string layer = ent.Layer;
+                        if (!string.Equals(layer, EditLayer, StringComparison.OrdinalIgnoreCase)) continue;
+                    }
                     string kind = ent.ObjectName;
                     switch (kind)
                     {
@@ -135,7 +171,7 @@ using Aveva.PDMS.PMLNet;
                                 // DIMLIN x1 y1 x2 y2 dimLineX dimLineY dirX dirY
                                 rows.Add(Row("DIMLIN", p1[0] / s, p1[1] / s, p2[0] / s, p2[1] / s, dl[0] / s, dl[1] / s, dx, dy));
                             }
-                            catch (Exception) { }
+                            catch (Exception ex) { rows.Add(Row("SKIP", "dim " + ex.Message)); }
                             break;
                         }
                         case "AcDbRadialDimension":
@@ -147,7 +183,7 @@ using Aveva.PDMS.PMLNet;
                                 // DIMRAD cx cy r chordX chordY
                                 rows.Add(Row("DIMRAD", c[0] / s, c[1] / s, r / s, ch[0] / s, ch[1] / s));
                             }
-                            catch (Exception) { }
+                            catch (Exception ex) { rows.Add(Row("SKIP", "dim " + ex.Message)); }
                             break;
                         }
                         case "AcDbDiametricDimension":
@@ -160,7 +196,7 @@ using Aveva.PDMS.PMLNet;
                                 // DIMDIA cx cy r chordX chordY
                                 rows.Add(Row("DIMDIA", cx / s, cy / s, r / s, a[0] / s, a[1] / s));
                             }
-                            catch (Exception) { }
+                            catch (Exception ex) { rows.Add(Row("SKIP", "dim " + ex.Message)); }
                             break;
                         }
                         case "AcDbText":
@@ -173,11 +209,24 @@ using Aveva.PDMS.PMLNet;
                             rows.Add(r);
                             break;
                         }
+                        default:
+                            rows.Add(Row("SKIP", "unsupported " + kind));
+                            break;
                     }
                 }
             }
             catch (Exception ex) { rows.Clear(); rows.Add(Row("ERROR", ex.Message)); }
             return rows;
+        }
+
+        static void WaitForIdle(dynamic doc)
+        {
+            for (int i = 0; i < 1200; i++)
+            {
+                try { if ((short)doc.GetVariable("CMDACTIVE") == 0) return; }
+                catch (COMException) { }
+                System.Threading.Thread.Sleep(100);
+            }
         }
 
         static ArrayList Row(string type, params object[] values)
@@ -298,8 +347,8 @@ internal sealed class ComRetry : IOleMessageFilter, IDisposable
 
     public int RetryRejectedCall(IntPtr hTaskCallee, int dwTickCount, int dwRejectType)
     {
-        // SERVERCALL_RETRYLATER = 2: retry after 200 ms, give up after 60 s
-        if (dwRejectType == 2 && dwTickCount < 60000) return 200;
+        // SERVERCALL_RETRYLATER = 2: retry after 200 ms, give up after 3 min
+        if (dwRejectType == 2 && dwTickCount < 180000) return 200;
         return -1;
     }
 

@@ -114,13 +114,25 @@ define method .importBack()
         return
     endif
 
-    -- same as Python: handle = subview_new(...) then subpicture_current_set(handle)
-    -- the unnamed overload avoids Mar_NameOccupied
-    !sv = !d.SubviewNew()
-    handle any
-        !this.txtStatus.val = 'SubviewNew: ' & !!error.text
+    -- same as Python: handle = view_new('Acad_import_N'), then subpicture_current_set(handle)
+    -- N counts up until a free name is found (Mar_NameOccupied means the name is taken)
+    !k = 1
+    !ok = FALSE
+    do
+        !viewName = 'Acad_import_' & !k.string()
+        !ok = TRUE
+        !sv = !d.ViewNew(!viewName)
+        handle any
+            !ok = FALSE
+        endhandle
+        break if (!ok)
+        !k = !k + 1
+        break if (!k gt 500)
+    enddo
+    if (!ok.not()) then
+        !this.txtStatus.val = 'ViewNew failed for Acad_import_1 to Acad_import_500'
         return
-    endhandle
+    endif
     !d.SubpictureCurrentSet(!sv)
     handle any
         !this.txtStatus.val = 'SubpictureCurrentSet: ' & !!error.text
@@ -131,11 +143,15 @@ define method .importBack()
     !skipped = 0
     !dimFail = 0
     !dimMsg = ''
+    !skipMsg = ''
     do !i from 1 to !total
         !row = !this.bridge.GetEditRow(!i.string())
         !r = !row.split('|')
         if (!r.size() lt 4) then
             !skipped = !skipped + 1
+            if (!r.size() ge 2) then
+                !skipMsg = !r[2]
+            endif
         else
             !t = !r[1]
             !err = !this.drawRow(!d, !r)
@@ -153,7 +169,10 @@ define method .importBack()
     handle any
     endhandle
     !d.dwgRepaint()
-    !this.txtStatus.val = String(!n) & ' items drawn, ' & String(!skipped) & ' skipped'
+    !this.txtStatus.val = String(!n) & ' items drawn in ' & !viewName & ', ' & String(!skipped) & ' skipped'
+    if (!skipMsg.length() gt 0) then
+        !this.txtStatus.val = !this.txtStatus.val & ' (last skipped: ' & !skipMsg & ')'
+    endif
     if (!dimFail gt 0) then
         !this.txtStatus.val = !this.txtStatus.val & ', ' & String(!dimFail) & ' dimensions failed: ' & !dimMsg
     endif
