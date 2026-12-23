@@ -117,6 +117,7 @@ using Aveva.PDMS.PMLNet;
                 }
                 catch (Exception) { src = null; }
                 if (src == null) src = doc.ModelSpace;
+                bool needDxf = false;
                 int n = src.Count;
                 for (int i = 0; i < n; i++)
                 {
@@ -186,7 +187,7 @@ using Aveva.PDMS.PMLNet;
                                 // DIMLIN x1 y1 x2 y2 dimLineX dimLineY dirX dirY
                                 rows.Add(Row("DIMLIN", p1[0] / s, p1[1] / s, p2[0] / s, p2[1] / s, dl[0] / s, dl[1] / s, dx, dy));
                             }
-                            catch (Exception ex) { rows.Add(Row("SKIP", "dim " + ex.Message)); }
+                            catch (Exception ex) { needDxf = true; }
                             break;
                         }
                         case "AcDbRadialDimension":
@@ -198,7 +199,7 @@ using Aveva.PDMS.PMLNet;
                                 // DIMRAD cx cy r chordX chordY
                                 rows.Add(Row("DIMRAD", c[0] / s, c[1] / s, r / s, ch[0] / s, ch[1] / s));
                             }
-                            catch (Exception ex) { rows.Add(Row("SKIP", "dim " + ex.Message)); }
+                            catch (Exception ex) { needDxf = true; }
                             break;
                         }
                         case "AcDbDiametricDimension":
@@ -211,7 +212,7 @@ using Aveva.PDMS.PMLNet;
                                 // DIMDIA cx cy r chordX chordY
                                 rows.Add(Row("DIMDIA", cx / s, cy / s, r / s, a[0] / s, a[1] / s));
                             }
-                            catch (Exception ex) { rows.Add(Row("SKIP", "dim " + ex.Message)); }
+                            catch (Exception ex) { needDxf = true; }
                             break;
                         }
                         case "AcDbText":
@@ -229,9 +230,82 @@ using Aveva.PDMS.PMLNet;
                             break;
                     }
                 }
+                if (needDxf) ReadDimsViaDxf(doc, s, rows);
             }
             catch (Exception ex) { rows.Clear(); rows.Add(Row("ERROR", ex.Message)); }
             return rows;
+        }
+
+        // The COM dimension objects do not expose definition points, so read them from a DXFOUT copy.
+        static void ReadDimsViaDxf(dynamic doc, double s, ArrayList rows)
+        {
+            string tmp = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "aveva_dims.dxf");
+            try
+            {
+                if (System.IO.File.Exists(tmp)) System.IO.File.Delete(tmp);
+                object oldFd = doc.GetVariable("FILEDIA");
+                doc.SetVariable("FILEDIA", (short)0);
+                doc.SendCommand("\u0003\u0003_.DXFOUT\n\"" + tmp + "\"\n\n");
+                WaitForIdle(doc);
+                doc.SetVariable("FILEDIA", oldFd);
+                if (!System.IO.File.Exists(tmp)) { rows.Add(Row("SKIP", "dim DXFOUT failed")); return; }
+
+                string[] ln = System.IO.File.ReadAllLines(tmp);
+                bool inEnt = false, isDim = false;
+                System.Collections.Generic.Dictionary<int, double> v = new System.Collections.Generic.Dictionary<int, double>();
+                string layer = "";
+                for (int i = 0; i + 1 < ln.Length; i += 2)
+                {
+                    int code; if (!int.TryParse(ln[i].Trim(), out code)) continue;
+                    string val = ln[i + 1].Trim();
+                    if (code == 0)
+                    {
+                        if (isDim && string.Equals(layer, EditLayer, StringComparison.OrdinalIgnoreCase)) AddDimRow(v, s, rows);
+                        inEnt = true; isDim = (val == "DIMENSION"); layer = ""; v.Clear();
+                        continue;
+                    }
+                    if (!inEnt || !isDim) continue;
+                    if (code == 8) layer = val;
+                    else
+                    {
+                        double d;
+                        if (double.TryParse(val, NumberStyles.Float, Inv, out d) && !v.ContainsKey(code)) v[code] = d;
+                    }
+                }
+                if (isDim && string.Equals(layer, EditLayer, StringComparison.OrdinalIgnoreCase)) AddDimRow(v, s, rows);
+            }
+            catch (Exception ex) { rows.Add(Row("SKIP", "dim dxf " + ex.Message)); }
+        }
+
+        static void AddDimRow(System.Collections.Generic.Dictionary<int, double> v, double s, ArrayList rows)
+        {
+            Func<int, double> g = delegate(int k) { double d; return v.TryGetValue(k, out d) ? d : 0; };
+            int type = (int)g(70) & 7;
+            if (type == 0 || type == 1)
+            {
+                double x1 = g(13), y1 = g(23), x2 = g(14), y2 = g(24), dx, dy;
+                if (type == 0) { double r = g(50) * Math.PI / 180.0; dx = Math.Cos(r); dy = Math.Sin(r); }
+                else
+                {
+                    double ex = x2 - x1, ey = y2 - y1, len = Math.Sqrt(ex * ex + ey * ey);
+                    if (len < 1e-12) return;
+                    dx = ex / len; dy = ey / len;
+                }
+                rows.Add(Row("DIMLIN", x1 / s, y1 / s, x2 / s, y2 / s, g(10) / s, g(20) / s, dx, dy));
+            }
+            else if (type == 3)
+            {
+                double ax = g(10), ay = g(20), bx = g(15), by = g(25);
+                double r = Math.Sqrt((ax - bx) * (ax - bx) + (ay - by) * (ay - by)) / 2;
+                rows.Add(Row("DIMDIA", (ax + bx) / 2 / s, (ay + by) / 2 / s, r / s, ax / s, ay / s));
+            }
+            else if (type == 4)
+            {
+                double cx = g(10), cy = g(20), px = g(15), py = g(25);
+                double r = Math.Sqrt((px - cx) * (px - cx) + (py - cy) * (py - cy));
+                rows.Add(Row("DIMRAD", cx / s, cy / s, r / s, px / s, py / s));
+            }
+            else rows.Add(Row("SKIP", "unsupported dimension type " + type));
         }
 
         static double[] GetPt(object o, params string[] names)
